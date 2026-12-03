@@ -2544,9 +2544,9 @@
             
             // Penanggung Jawab + susunan panitia yang tersimpan (Ketua, Sekretaris, Bendahara, Proktor I-II, Anggota I-III)
             const pn = window.getPanitia(), E = window.escHtml;
-            const panitiaList = [{ nama: window.globalSettings.namaKasek, jabatan: 'Penanggung Jawab' }].concat(
-                window.PANITIA_ROLES.map(([k, label]) => ({ nama: (pn[k] || {}).nama, jabatan: k === 'ketua' ? 'Ketua Panitia' : label }))
-            );
+            const panitiaList = window.PANITIA_ROLES
+                .map(([k, label]) => ({ nama: ((pn[k] || {}).nama || '').trim(), jabatan: label }))
+                .filter(x => x.nama && x.nama !== '-' && x.nama !== '0'); // jabatan yang kosong dilewati
             
             for(let i=0; i<10; i++) {
                 let n = panitiaList[i] ? E(panitiaList[i].nama || '') : '';
@@ -3545,6 +3545,13 @@
                                     <p class="text-[9px] text-slate-500 font-medium mt-1">Tampil di Rekap Berita Acara. Klik Simpan Pengaturan setelah mengganti atau menghapus.</p></div>
                             </div>
                         </div>
+                        <div class="mt-6 pt-4 border-t border-slate-800">
+                            <h3 class="text-[10px] font-black text-indigo-300 uppercase tracking-widest mb-1"><i class="fa-solid fa-people-group mr-1.5"></i>Susunan Panitia (dipakai di Daftar Hadir Panitia dan Tata Tertib)</h3>
+                            <p class="text-[9px] text-slate-500 font-medium mb-3">Penanggung Jawab otomatis memakai data Kepala Sekolah jika dikosongkan. Jabatan yang tidak dipakai boleh dikosongkan atau diisi tanda -. Ketua Panitia dan Sekretaris juga tampil di Tata Tertib dan Berita Acara.</p>
+                            <div class="space-y-2">
+                                ${window.PANITIA_ROLES.map(([k, label]) => { const d = window.getPanitia()[k] || {}; const E = window.escHtml; return `<div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center"><label class="md:col-span-2 text-[10px] font-bold text-slate-300 uppercase tracking-wider">${label}</label><input type="text" id="pn-${k}-nama" value="${E(d.nama)}" placeholder="Nama lengkap & gelar" class="md:col-span-6 w-full p-2.5 glass-input rounded-xl text-[11px]"><input type="text" id="pn-${k}-nip" value="${E(d.nip)}" placeholder="NIP / -" class="md:col-span-4 w-full p-2.5 glass-input rounded-xl text-[11px]"></div>`; }).join('')}
+                            </div>
+                        </div>
                         <button type="submit" class="w-full py-3 mt-4 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider">Simpan Pengaturan</button>
                     </form>
                 </div>
@@ -3552,9 +3559,10 @@
         };
 
         window.escHtml = function(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); };
-        window.PANITIA_ROLES = [['ketua','Ketua'],['sekretaris','Sekretaris'],['bendahara','Bendahara'],['proktor1','Proktor I'],['proktor2','Proktor II'],['anggota1','Anggota I'],['anggota2','Anggota II'],['anggota3','Anggota III']];
+        window.PANITIA_ROLES = [['pj','Penanggung Jawab'],['ketua','Ketua Panitia'],['sekretaris','Sekretaris'],['bendahara','Bendahara'],['proktor1','Proktor'],['anggota1','Anggota I'],['anggota2','Anggota II'],['anggota3','Anggota III']];
         window.getPanitia = function() {
             const g = window.globalSettings, p = Object.assign({}, g.panitia || {});
+            if (!p.pj || !p.pj.nama) p.pj = { nama: g.namaKasek || '', nip: g.nipKasek || '' }; // Penanggung Jawab otomatis = Kepala Sekolah bila belum diisi
             if (!p.ketua) p.ketua = { nama: g.namaPanitia || '', nip: g.nipPanitia || '' };
             if (!p.sekretaris) p.sekretaris = { nama: g.namaSekretaris || '', nip: g.nipSekretaris || '' };
             return p;
@@ -3577,6 +3585,14 @@
             window.globalSettings.ttdKasek = document.getElementById('ttdKasekBase64').value;
             window.globalSettings.ttdPanitia = (document.getElementById('ttdPanitiaBase64') || {}).value || '';
             window.globalSettings.ttdSekretaris = (document.getElementById('ttdSekretarisBase64') || {}).value || '';
+            { // Susunan Panitia
+                const pnBaru = {};
+                window.PANITIA_ROLES.forEach(([k]) => { const a = document.getElementById('pn-' + k + '-nama'), b = document.getElementById('pn-' + k + '-nip'); if (a) pnBaru[k] = { nama: a.value.trim(), nip: b ? b.value.trim() : '' }; });
+                window.globalSettings.panitia = pnBaru;
+                // samakan dengan kolom lama agar Tata Tertib & Berita Acara ikut berubah
+                if (pnBaru.ketua && pnBaru.ketua.nama) { window.globalSettings.namaPanitia = pnBaru.ketua.nama; window.globalSettings.nipPanitia = pnBaru.ketua.nip; }
+                if (pnBaru.sekretaris && pnBaru.sekretaris.nama) { window.globalSettings.namaSekretaris = pnBaru.sekretaris.nama; window.globalSettings.nipSekretaris = pnBaru.sekretaris.nip; }
+            }
 
             localStorage.setItem('cbt_global_settings', JSON.stringify(window.globalSettings)); 
             
