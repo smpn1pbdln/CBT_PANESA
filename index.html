@@ -103,6 +103,12 @@
            Jangan isi service_role key! Jika diisi, semua perangkat (siswa, admin,
            pengawas) otomatis terhubung ke server yang sama tanpa setting manual.
            =================================================================== */
+        /* ===== PENGATURAN SERVER =====
+           Jika kuota akun Supabase utama habis: buat project di akun Supabase lain, jalankan SQL yang sama,
+           isi SUPABASE_CADANGAN di bawah dengan URL dan Anon Key project itu, ubah SERVER_AKTIF menjadi 'cadangan',
+           lalu unggah ulang file ini ke GitHub dan naikkan CACHE_VERSION di sw.js. */
+        window.SERVER_AKTIF = 'utama'; // 'utama' atau 'cadangan'
+        window.SUPABASE_CADANGAN = { url: "", key: "" };
         window.SUPABASE_CONFIG = { url: "https://hymkfqixgiwnzxwarrgi.supabase.co", key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5bWtmcWl4Z2l3bnp4d2FycmdpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNTAwNzksImV4cCI6MjExMTgyNjA3OX0.9a_VwI4917fn-bw5ARcEJmEhwM9eprftQy4CtBFczxo" };
 
         /* ===================================================================
@@ -758,8 +764,10 @@
                 } catch(e) {}
             }
 
-            if (window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.url && window.SUPABASE_CONFIG.key) {
-                Object.assign(window.globalSettings, { useSupabase: true, supabaseUrl: window.SUPABASE_CONFIG.url.trim(), supabaseKey: window.SUPABASE_CONFIG.key.trim() });
+            const cfgAktif = (window.SERVER_AKTIF === 'cadangan' && window.SUPABASE_CADANGAN && window.SUPABASE_CADANGAN.url && window.SUPABASE_CADANGAN.key) ? window.SUPABASE_CADANGAN : window.SUPABASE_CONFIG;
+            window._cfgAktif = cfgAktif;
+            if (cfgAktif && cfgAktif.url && cfgAktif.key) {
+                Object.assign(window.globalSettings, { useSupabase: true, supabaseUrl: cfgAktif.url.trim(), supabaseKey: cfgAktif.key.trim() });
             }
 
             if (window.globalSettings.useSupabase && window.globalSettings.supabaseUrl && window.globalSettings.supabaseKey) {
@@ -770,6 +778,7 @@
                         data.forEach(row => {
                             if (row.key === 'cbt_global_settings') {
                                 window.globalSettings = { ...window.globalSettings, ...row.value }; window.migrateKop();
+                                if (window._cfgAktif && window._cfgAktif.url) { window.globalSettings.useSupabase = true; window.globalSettings.supabaseUrl = window._cfgAktif.url.trim(); window.globalSettings.supabaseKey = window._cfgAktif.key.trim(); } // pengaturan dari server tidak boleh menimpa server yang sedang dipakai
                                 localStorage.setItem('cbt_global_settings', JSON.stringify(window.globalSettings));
                             } else {
                                 const key = row.key.replace('cbt_data_', '');
@@ -905,9 +914,10 @@
             const n = document.getElementById('pengawas-nama').value;
             const pg = (window.appData.pengawas || []).find(x => String(x.nama).trim() === n);
             const r = document.getElementById('pengawas-ruang');
-            const kunciRuang = !!(pg && pg.ruang);
+            const ruangTetap = (pg && pg.ruang) ? pg.ruang : '';
+            const kunciRuang = !!ruangTetap;
             if (r) {
-                if (kunciRuang) { if (!Array.from(r.options).some(o => o.value === pg.ruang)) { const op = document.createElement('option'); op.value = pg.ruang; op.textContent = pg.ruang; r.appendChild(op); } r.value = pg.ruang; }
+                if (kunciRuang) { if (!Array.from(r.options).some(o => o.value === ruangTetap)) { const op = document.createElement('option'); op.value = ruangTetap; op.textContent = ruangTetap; r.appendChild(op); } r.value = ruangTetap; }
                 r.disabled = kunciRuang; r.classList.toggle('opacity-70', kunciRuang); r.classList.toggle('cursor-not-allowed', kunciRuang);
                 let info = document.getElementById('pengawas-ruang-info');
                 if (!info) { info = document.createElement('div'); info.id = 'pengawas-ruang-info'; info.className = 'text-[9px] text-slate-500 font-medium mt-1'; r.parentNode.appendChild(info); }
@@ -1175,7 +1185,8 @@
             if (pw !== okPw) { showNotification('Password Pengawas Salah!'); return; }
 
             const pgLogin = (window.appData.pengawas || []).find(x => String(x.nama).trim().toLowerCase() === n.toLowerCase());
-            const ruangLogin = (pgLogin && pgLogin.ruang) ? String(pgLogin.ruang) : document.getElementById('pengawas-ruang').value; // ruang dari pengaturan admin tidak bisa diganti
+            const ruangJadwalLogin = (pgLogin && pgLogin.ruang) ? pgLogin.ruang : '';
+            const ruangLogin = ruangJadwalLogin ? String(ruangJadwalLogin) : document.getElementById('pengawas-ruang').value; // ruang dari pengaturan admin tidak bisa diganti
             window.currentUser = { nama: n, ruang: ruangLogin, role: 'pengawas' }; 
             sessionStorage.setItem('cbt_session', JSON.stringify(window.currentUser)); initAppSession(); 
         }
@@ -2689,33 +2700,34 @@
             } else if (tab === 'meja') {
                 const ruanganM = [...new Set(window.appData.peserta.map(p => p.ruang).filter(Boolean))].sort();
                 const ruangOptsM = `<option value="semua">Semua Ruang</option>` + ruanganM.map(r => `<option value="${r}">${r}</option>`).join('');
+                const lmv = (k, d) => (window.globalSettings.labelMeja && window.globalSettings.labelMeja[k] != null) ? window.globalSettings.labelMeja[k] : d; // nilai tersimpan
                 const lb = 'block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1', sl = 'w-full p-2.5 glass-input rounded-xl text-[11px] bg-slate-900';
                 tabContent = `
                     <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-2xl space-y-4 mt-4">
                         <div class="grid grid-cols-1 gap-4">
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div><label class="${lb}">Pilih Ruang Ujian</label><select id="lm-ruang" class="${sl}">${ruangOptsM}</select></div>
-                                <div><label class="${lb}">Jenis Label / Stiker</label><select id="lm-preset" onchange="window.lmPreset()" class="${sl}"><option value="meja" selected>Label Meja (bawaan)</option><option value="undangan103">Label Undangan ukuran 103</option></select></div>
+                                <div><label class="${lb}">Jenis Label / Stiker</label><select id="lm-preset" onchange="window.lmPreset()" class="${sl}"><option value="meja" ${lmv('preset', 'meja') === 'meja' ? 'selected' : ''}>Label Meja (bawaan)</option><option value="undangan103" ${lmv('preset', 'meja') === 'undangan103' ? 'selected' : ''}>Label Undangan ukuran 103</option></select></div>
                                 <div><label class="${lb}">Mulai dari Label ke-</label><input type="number" id="lm-mulai" min="1" max="60" value="1" class="${sl}"></div>
                             </div>
                         </div>
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            <div><label class="${lb}">Lebar Label (mm)</label><input type="number" id="lm-lebar" min="30" max="200" step="0.5" value="64" class="${sl}"></div>
-                            <div><label class="${lb}">Tinggi Label (mm)</label><input type="number" id="lm-tinggi" min="15" max="100" step="0.5" value="32" class="${sl}"></div>
-                            <div><label class="${lb}">Kolom per Baris</label><input type="number" id="lm-kolom" min="1" max="6" value="3" class="${sl}"></div>
-                            <div><label class="${lb}">Baris per Halaman</label><input type="number" id="lm-baris" min="1" max="20" value="4" class="${sl}"></div>
+                            <div><label class="${lb}">Lebar Label (mm)</label><input type="number" id="lm-lebar" min="30" max="200" step="0.5" value="${lmv('lebar', 64)}" class="${sl}"></div>
+                            <div><label class="${lb}">Tinggi Label (mm)</label><input type="number" id="lm-tinggi" min="15" max="100" step="0.5" value="${lmv('tinggi', 32)}" class="${sl}"></div>
+                            <div><label class="${lb}">Kolom per Baris</label><input type="number" id="lm-kolom" min="1" max="6" value="${lmv('kolom', 3)}" class="${sl}"></div>
+                            <div><label class="${lb}">Baris per Halaman</label><input type="number" id="lm-baris" min="1" max="20" value="${lmv('baris', 4)}" class="${sl}"></div>
                         </div>
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                            <div><label class="${lb}">Margin Atas (mm)</label><input type="number" id="lm-atas" min="0" max="100" step="0.5" value="41" class="${sl}"></div>
-                            <div><label class="${lb}">Margin Kiri (mm)</label><input type="number" id="lm-kiri" min="0" max="100" step="0.5" value="52.5" class="${sl}"></div>
-                            <div><label class="${lb}">Margin Bawah (mm)</label><input type="number" id="lm-bawah" min="0" max="100" step="0.5" value="40" class="${sl}"></div>
-                            <div><label class="${lb}">Margin Kanan (mm)</label><input type="number" id="lm-kanan" min="0" max="100" step="0.5" value="52.5" class="${sl}"></div>
-                            <div><label class="${lb}">Jarak Antar Kolom (mm)</label><input type="number" id="lm-jarak-x" min="0" max="20" step="0.5" value="0" class="${sl}"></div>
-                            <div><label class="${lb}">Jarak Antar Baris (mm)</label><input type="number" id="lm-jarak-y" min="0" max="20" step="0.5" value="0" class="${sl}"></div>
+                            <div><label class="${lb}">Margin Atas (mm)</label><input type="number" id="lm-atas" min="0" max="100" step="0.5" value="${lmv('atas', 41)}" class="${sl}"></div>
+                            <div><label class="${lb}">Margin Kiri (mm)</label><input type="number" id="lm-kiri" min="0" max="100" step="0.5" value="${lmv('kiri', 52.5)}" class="${sl}"></div>
+                            <div><label class="${lb}">Margin Bawah (mm)</label><input type="number" id="lm-bawah" min="0" max="100" step="0.5" value="${lmv('bawah', 40)}" class="${sl}"></div>
+                            <div><label class="${lb}">Margin Kanan (mm)</label><input type="number" id="lm-kanan" min="0" max="100" step="0.5" value="${lmv('kanan', 52.5)}" class="${sl}"></div>
+                            <div><label class="${lb}">Jarak Antar Kolom (mm)</label><input type="number" id="lm-jarak-x" min="0" max="20" step="0.5" value="${lmv('x', 0)}" class="${sl}"></div>
+                            <div><label class="${lb}">Jarak Antar Baris (mm)</label><input type="number" id="lm-jarak-y" min="0" max="20" step="0.5" value="${lmv('y', 0)}" class="${sl}"></div>
                         </div>
-                        <label class="flex items-center space-x-2 text-[11px] text-slate-300 font-medium cursor-pointer"><input type="checkbox" id="lm-garis" checked class="w-4 h-4 accent-indigo-500 rounded"><span>Tampilkan garis bantu potong (matikan jika dicetak di kertas label stiker)</span></label>
+                        <label class="flex items-center space-x-2 text-[11px] text-slate-300 font-medium cursor-pointer"><input type="checkbox" id="lm-garis" ${lmv('garis', true) ? 'checked' : ''} class="w-4 h-4 accent-indigo-500 rounded"><span>Tampilkan garis bantu potong (matikan jika dicetak di kertas label stiker)</span></label>
                         <p class="text-[9px] text-slate-500 font-medium"><i class="fa-solid fa-circle-info mr-1"></i>Isi label: <b>Ruang, Nama Siswa, Username, Kelas</b>. Kertas A4 landscape, label 64 × 32 mm (3 kolom × 4 baris = 12 label per halaman), tulisan di tengah. Jika hasil cetak bergeser dari stiker, sesuaikan Margin Atas/Kiri dan jarak antar kolom/baris sesuai kemasan label Anda; saat mencetak pilih skala 100% (Actual size) dan margin None. Atur ruangan siswa melalui menu <b>Data Siswa</b>.<br><b>Label Undangan ukuran 103:</b> pilih pada "Jenis Label / Stiker" untuk mengisi otomatis label 64 × 32 mm, jarak 2 mm ke samping dan 1 mm ke bawah, 2 kolom × 6 baris (12 label per lembar), A4 landscape, margin ditengahkan. Isi label: <b>Nama, Kelas, Ruang</b> (semua siswa ikut dicetak, termasuk yang belum berruang). Cetak uji dulu di kertas biasa dengan garis bantu dicentang, lalu tumpuk di atas lembar stiker; margin lembar 103 sebenarnya belum terverifikasi, jadi sesuaikan Margin Atas/Kiri bila bergeser. Isi "Mulai dari Label ke-" bila lembar stiker sudah terpakai sebagian.</p>
-                        <button onclick="window.cetakLabelMejaView()" class="w-full py-2.5 mt-2 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-print mr-2"></i> Cetak Label Meja</button>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2"><button onclick="window.lmSimpan()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-floppy-disk mr-2"></i> Simpan Pengaturan</button><button onclick="window.cetakLabelMejaView()" class="w-full py-2.5 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-print mr-2"></i> Cetak Label Meja</button></div>
                     </div>
                 `;
             } else if (tab === 'pintu') {
@@ -2785,6 +2797,13 @@
             `;
         };
 
+        window.lmSimpan = async function() {
+            const g = id => document.getElementById(id);
+            const n = (id, d) => { const v = parseFloat(g(id).value); return isNaN(v) ? d : v; };
+            window.globalSettings.labelMeja = { preset: g('lm-preset').value, lebar: n('lm-lebar', 64), tinggi: n('lm-tinggi', 32), kolom: n('lm-kolom', 3), baris: n('lm-baris', 4), atas: n('lm-atas', 41), kiri: n('lm-kiri', 52.5), bawah: n('lm-bawah', 40), kanan: n('lm-kanan', 52.5), x: n('lm-jarak-x', 0), y: n('lm-jarak-y', 0), garis: g('lm-garis').checked };
+            await window.simpanGlobalSettingsCepat();
+            window.showNotification('Pengaturan label meja disimpan.');
+        };
         window.lmPreset = function() {
             const set = (id, v) => { document.getElementById(id).value = v; };
             const u = document.getElementById('lm-preset').value === 'undangan103';
@@ -3981,7 +4000,73 @@
                         <button type="submit" class="w-full py-2.5 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg">Simpan & Uji Koneksi</button>
                     </form>
                 </div>
+                <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-xl space-y-3 mt-4">
+                    <h2 class="text-sm font-black text-white">Cadangan Server (jika kuota Supabase habis)</h2>
+                    <p class="text-[11px] text-slate-400">Buat project Supabase di akun lain, jalankan SQL yang sama, isi URL dan Anon Key-nya di bawah, lalu salin data. Lakukan rutin, misalnya setiap selesai sesi, karena setelah kuota habis server utama bisa tidak dapat dibaca lagi.</p>
+                    <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">URL Server Cadangan</label><input type="text" id="cad-url" value="${(window.SUPABASE_CADANGAN && window.SUPABASE_CADANGAN.url) || ''}" placeholder="https://xxxx.supabase.co" class="w-full p-2.5 glass-input rounded-xl text-[11px]"></div>
+                    <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Anon Key Server Cadangan</label><input type="password" id="cad-key" value="${(window.SUPABASE_CADANGAN && window.SUPABASE_CADANGAN.key) || ''}" class="w-full p-2.5 glass-input rounded-xl text-[11px]"></div>
+                    <button onclick="window.salinKeServerCadangan()" class="w-full py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg">Salin Semua Data ke Server Cadangan</button>
+                    <div class="grid grid-cols-2 gap-2"><button onclick="window.unduhCadanganJSON()" class="py-2.5 bg-slate-800 text-slate-200 font-bold rounded-xl text-[10px] uppercase tracking-wider">Unduh Cadangan (JSON)</button><label class="py-2.5 bg-slate-800 text-slate-200 font-bold rounded-xl text-[10px] uppercase tracking-wider text-center cursor-pointer">Pulihkan dari File<input type="file" accept=".json,application/json" class="hidden" onchange="window.pulihDariJSON(event)"></label></div>
+                    <p id="cad-status" class="text-[10px] text-slate-400 min-h-[1rem]"></p>
+                    <p class="text-[10px] text-amber-300/80">File cadangan berisi data siswa dan password. Simpan di tempat yang aman dan jangan dibagikan.</p>
+                </div>
             `;
+        };
+        window.cadStatus = function(msg) { const el = document.getElementById('cad-status'); if (el) el.textContent = msg; };
+        window.cadBacaSemua = async function(client, onBatch) {
+            const size = 50; let from = 0, total = 0;
+            for (;;) {
+                const { data, error } = await client.from('cbt_panesa_data').select('key,value').order('key').range(from, from + size - 1);
+                if (error) throw new Error(error.message);
+                if (!data || !data.length) break;
+                await onBatch(data); total += data.length;
+                if (data.length < size) break; from += size;
+            }
+            return total;
+        };
+        window.salinKeServerCadangan = async function() {
+            const url = (document.getElementById('cad-url').value || '').trim(), key = (document.getElementById('cad-key').value || '').trim();
+            if (!url || !key) return window.showNotification('Isi URL dan Anon Key server cadangan dulu.');
+            if (!window.supabaseClient) return window.showNotification('Server utama belum aktif.');
+            if (url.replace(/\/+$/, '') === String(window.globalSettings.supabaseUrl || '').replace(/\/+$/, '')) return window.showNotification('Server cadangan harus berbeda dari server utama.');
+            const dest = supabase.createClient(url, key);
+            try {
+                const cek = await dest.from('cbt_panesa_data').select('key').limit(1);
+                if (cek.error) throw new Error('Tabel di server cadangan belum siap: ' + cek.error.message);
+                let n = 0;
+                const total = await window.cadBacaSemua(window.supabaseClient, async rows => { const r = await dest.from('cbt_panesa_data').upsert(rows); if (r.error) throw new Error(r.error.message); n += rows.length; window.cadStatus('Menyalin... ' + n + ' baris'); });
+                window.cadStatus('Selesai: ' + total + ' baris disalin ke server cadangan (' + new Date().toLocaleString('id-ID') + ').');
+                window.showNotification('Salin selesai: ' + total + ' baris.');
+            } catch (e) { window.cadStatus('Gagal: ' + e.message); window.showNotification('Gagal menyalin: ' + e.message); }
+        };
+        window.unduhCadanganJSON = async function() {
+            if (!window.supabaseClient) return window.showNotification('Server belum aktif.');
+            try {
+                const semua = [];
+                await window.cadBacaSemua(window.supabaseClient, async rows => { rows.forEach(r => semua.push(r)); window.cadStatus('Membaca... ' + semua.length + ' baris'); });
+                const blob = new Blob([JSON.stringify({ dibuat: new Date().toISOString(), tabel: 'cbt_panesa_data', baris: semua })], { type: 'application/json' });
+                const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Cadangan_CBT_' + window.todayLocalStr() + '.json';
+                document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+                window.cadStatus('Cadangan diunduh: ' + semua.length + ' baris.');
+            } catch (e) { window.cadStatus('Gagal: ' + e.message); window.showNotification('Gagal membuat cadangan: ' + e.message); }
+        };
+        window.pulihDariJSON = function(ev) {
+            const file = ev.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const obj = JSON.parse(reader.result); const rows = Array.isArray(obj) ? obj : obj.baris;
+                    if (!Array.isArray(rows) || !rows.length || !rows[0].key) throw new Error('Format file cadangan tidak dikenali.');
+                    if (!window.supabaseClient) throw new Error('Server aktif belum tersambung.');
+                    window.showConfirm('Pulihkan ' + rows.length + ' baris ke server yang sedang aktif? Data dengan nama sama akan ditimpa.', async () => {
+                        try {
+                            for (let i = 0; i < rows.length; i += 50) { const r = await window.supabaseClient.from('cbt_panesa_data').upsert(rows.slice(i, i + 50)); if (r.error) throw new Error(r.error.message); window.cadStatus('Memulihkan... ' + Math.min(i + 50, rows.length) + ' / ' + rows.length); }
+                            window.cadStatus('Selesai memulihkan ' + rows.length + ' baris. Muat ulang aplikasi.'); window.showNotification('Pemulihan selesai. Muat ulang halaman.');
+                        } catch (e) { window.cadStatus('Gagal: ' + e.message); window.showNotification('Gagal memulihkan: ' + e.message); }
+                    });
+                } catch (e) { window.showNotification(e.message); }
+            };
+            reader.readAsText(file); ev.target.value = '';
         };
 
         window.simpanKonfigurasiSupabase = async function(e) {
