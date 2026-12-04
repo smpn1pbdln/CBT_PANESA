@@ -1243,7 +1243,11 @@
             const siswaSelesai = new Set(window.appData.hasil.map(h => String(h.username))).size;
 
             // Rekap kehadiran & ketidakhadiran dari Berita Acara pengawas
-            const baList = window.appData.beritaAcara || [];
+            const sesiAuto = window.sesiOtomatis();
+            const tglPilih = window._dashTgl || window.todayLocalStr();
+            const sesiPilih = (window._dashSesi || '') === '' ? sesiAuto : window._dashSesi;
+            const baList = (window.appData.beritaAcara || []).filter(b => window.baIsoTanggal(b.tanggal) === tglPilih && (sesiPilih === 'SEMUA' || window.sesiBA(b) === sesiPilih));
+            const kontrolHtml = `<div class="flex flex-wrap items-end gap-2 mb-3"><div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Tanggal</label><input type="date" id="dash-tgl" value="${tglPilih}" onchange="window._dashTgl = this.value; window.loadAdminDashboard()" class="p-2 glass-input rounded-xl text-[11px]"></div><div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Sesi</label><select id="dash-sesi" onchange="window._dashSesi = this.value; window.loadAdminDashboard()" class="p-2 glass-input rounded-xl text-[11px] bg-slate-900"><option value="" ${(window._dashSesi || '') === '' ? 'selected' : ''}>Otomatis (${sesiAuto})</option><option value="Pagi" ${window._dashSesi === 'Pagi' ? 'selected' : ''}>Pagi</option><option value="Siang" ${window._dashSesi === 'Siang' ? 'selected' : ''}>Siang</option><option value="SEMUA" ${window._dashSesi === 'SEMUA' ? 'selected' : ''}>Semua sesi</option></select></div><button onclick="window._dashTgl = ''; window._dashSesi = ''; window.loadAdminDashboard()" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-[10px] uppercase tracking-wider">Hari ini</button><p class="text-[10px] text-slate-500 font-medium pb-2">Dihitung dari ${baList.length} Berita Acara. Kartu Terblokir menunjukkan kondisi saat ini.</p></div>`;
             const sumBA = k => baList.reduce((n, b) => n + (parseInt(b[k], 10) || 0), 0);
             const jmlHadir = sumBA('hadir'), jmlSakit = sumBA('sakit'), jmlIzin = sumBA('izin'), jmlAlpa = sumBA('alpa');
             const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1272,6 +1276,7 @@
 
                 ${jadwalHariIniHtml}
                 <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Kehadiran, Ketidakhadiran & Pelanggaran</h2>
+                ${kontrolHtml}
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     ${miniCard('Hadir', jmlHadir, 'emerald')}
                     ${miniCard('Sakit', jmlSakit, 'amber', "window.bukaStatus('SAKIT')")}
@@ -1285,7 +1290,7 @@
             if (window.dashboardInterval) clearInterval(window.dashboardInterval);
             window.dashboardInterval = setInterval(() => {
                 if (window.currentRoute !== 'dashboard') { clearInterval(window.dashboardInterval); window.dashboardInterval = null; return; }
-                window.pullCloud(['peserta','jadwal','hasil']).then(changed => { if (changed.length && window.currentRoute === 'dashboard' && !(window.getSelection && String(window.getSelection()).length > 0)) window.loadAdminDashboard(); });
+                window.pullCloud(['peserta','jadwal','hasil']).then(changed => { if (changed.length && window.currentRoute === 'dashboard' && !(window.getSelection && String(window.getSelection()).length > 0) && !(document.activeElement && ['dash-tgl', 'dash-sesi'].includes(document.activeElement.id))) window.loadAdminDashboard(); });
             }, 20000);
         };
 
@@ -3492,7 +3497,7 @@
             const canvas = document.getElementById('signature-canvas');
             const ttdDataUrl = canvas.toDataURL('image/png');
 
-            const newData = { id: window.generateId(), ruang, tanggal, mapel, pengawas: window.currentUser.nama, catatan: catatan || 'Nihil', hadir, sakit, izin, alpa, siswa_absen, ttd: ttdDataUrl };
+            const newData = { id: window.generateId(), ruang, tanggal, mapel, sesi: (window.shiftUntukRuang(ruang, new Date()) || {}).nama || '', pengawas: window.currentUser.nama, catatan: catatan || 'Nihil', hadir, sakit, izin, alpa, siswa_absen, ttd: ttdDataUrl };
             window.appData.beritaAcara.push(newData);
             absenDipilih.forEach(x => { if (x.u) window.saveSiswaStatus(x.u, { kehadiran: x.st }); }); // siswa sakit/izin/alpa otomatis masuk Status, Reset & Terblokir di admin
             window.saveBeritaAcaraMerged(newData).then(ok => window.showNotification(ok === false ? 'PERHATIAN: Berita Acara tersimpan di perangkat ini tetapi BELUM sampai ke server. Jangan tutup aplikasi, pastikan internet aktif; akan dikirim ulang otomatis.' : 'Berita Acara berhasil dikirim dan sudah tersimpan di server.'));
@@ -3653,6 +3658,19 @@
         /* ===== Kehadiran siswa: Sakit / Izin / Alpa tidak bisa login ===== */
         window.KEHADIRAN_LABEL = { SAKIT: 'Sakit', IZIN: 'Izin', ALPA: 'Alpa (tanpa keterangan)' };
         window.tidakHadir = function(p) { return !!(p && window.KEHADIRAN_LABEL[String(p.kehadiran || '').toUpperCase()]); };
+        window.BULAN_ID = ['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
+        window.baIsoTanggal = function(s) { // "04 Desember 2026" -> "2026-12-04"
+            const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(String(s || '').trim()); if (!m) return '';
+            const i = window.BULAN_ID.indexOf(m[2].toLowerCase()); if (i < 0) return '';
+            return m[3] + '-' + String(i + 1).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0');
+        };
+        window.sesiBA = function(b) { // sesi Pagi/Siang sebuah Berita Acara (BA lama dihitung dari ruang + tanggal)
+            if (b.sesi) return b.sesi;
+            const iso = window.baIsoTanggal(b.tanggal); if (!iso) return '';
+            const p = iso.split('-').map(Number); const s = window.shiftUntukRuang(b.ruang, new Date(p[0], p[1] - 1, p[2]));
+            return s ? s.nama : '';
+        };
+        window.sesiOtomatis = function() { const c = window.getShiftCfg(), d = new Date(), pad = n => String(n).padStart(2, '0'); return (pad(d.getHours()) + ':' + pad(d.getMinutes())) >= c.siang[0] ? 'Siang' : 'Pagi'; };
         window.bukaStatus = function(f) { window._stFilterOnce = f || ''; window.adminNavigate('nav-hadir-gabung'); }; // dari kartu dashboard ke menu Status dengan filter
         window.setKehadiran = async function(username, nilai) {
             nilai = String(nilai || 'HADIR').toUpperCase();
