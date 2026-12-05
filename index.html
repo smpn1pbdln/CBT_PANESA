@@ -432,7 +432,7 @@
             return window._pullInflight;
         };
         /* ===== PATCH v5: status siswa disimpan PER SISWA (cbt_status_<username>) agar tidak saling menimpa ===== */
-        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran'];
+        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'alasan_blokir'];
         window.cloudOn = function() { return !!(window.globalSettings.useSupabase && window.supabaseClient); };
         window.fetchAllStatusRows = async function() {
             if (!window.cloudOn()) return null;
@@ -523,7 +523,7 @@
                 try {
                     const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + window.currentUser.nomor).maybeSingle();
                     const sid = cur.data && cur.data.value && cur.data.value.sid;
-                    if (sid && sid !== window.mySid) window.forceLogoutDuplicate();
+                    if (cur.data && cur.data.value && String(cur.data.value.status_blokir || '').toUpperCase() === 'BLOKIR') { window.forceBlockedByAdmin(); return; } if (sid && sid !== window.mySid) window.forceLogoutDuplicate();
                 } catch (e) {}
             }, 15000);
         };
@@ -534,7 +534,7 @@
             try {
                 const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + window.currentUser.nomor).maybeSingle();
                 const sid = cur.data && cur.data.value && cur.data.value.sid;
-                if (sid && sid !== window.mySid) window.forceLogoutDuplicate();
+                if (cur.data && cur.data.value && String(cur.data.value.status_blokir || '').toUpperCase() === 'BLOKIR') { window.forceBlockedByAdmin(); return; } if (sid && sid !== window.mySid) window.forceLogoutDuplicate();
             } catch (e) {}
         };
         window.forceLogoutDuplicate = function() {
@@ -602,8 +602,8 @@
             if (!(window.isExamActive && window.currentUser && window.currentUser.role === 'siswa')) return;
             if (window.lastViolationAt && now - window.lastViolationAt < 2000) return;
             window.lastViolationAt = now; window.violationCount++; window.persistExamState();
-            if (window.violationCount >= 4) window.blockStudentDueToViolation();
-            else window.showNotification(`⚠️ PERINGATAN PELANGGARAN ke-${window.violationCount} (${reason})! Jika mencapai 4 kali, Anda akan dikeluarkan dari ujian!`);
+            if (window.violationCount >= 3) window.blockStudentDueToViolation();
+            else window.showNotification(`⚠️ PERINGATAN PELANGGARAN ke-${window.violationCount} dari 2 (${reason})! Pelanggaran berikutnya akan langsung memblokir akun dan mengeluarkan Anda dari ujian!`);
         };
         window.addEventListener('blur', function() { window.registerViolation('meninggalkan halaman ujian'); });
         document.addEventListener('fullscreenchange', function() { if (!document.fullscreenElement && window.fullscreenWasEntered) window.registerViolation('keluar layar penuh'); });
@@ -1931,9 +1931,10 @@
                 paginatedData.forEach(p => {
                     html += `<tr>
                         <td class="p-3"><input type="checkbox" class="chk-peserta cursor-pointer accent-indigo-500 w-3.5 h-3.5 rounded" value="${p.id}" onchange="window.updateBtnHapusPesertaTerpilih()"></td>
-                        <td class="p-3 font-mono font-bold text-indigo-300 tracking-wide">${p.username}</td><td class="p-3 font-semibold text-white tracking-tight">${p.nama}</td><td class="p-3 text-center font-bold text-slate-300">${p.kelas}<br><span class="text-[9px] text-sky-400 font-bold">${p.ruang || 'Belum Diatur'}</span></td><td class="p-3 text-center font-mono font-bold text-amber-300 tracking-widest">${String(p.password == null ? '' : p.password).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</td>
+                        <td class="p-3 font-mono font-bold text-indigo-300 tracking-wide">${p.username}</td><td class="p-3 font-semibold text-white tracking-tight">${p.nama}${window.badgeBlokir(p)}</td><td class="p-3 text-center font-bold text-slate-300">${p.kelas}<br><span class="text-[9px] text-sky-400 font-bold">${p.ruang || 'Belum Diatur'}</span></td><td class="p-3 text-center font-mono font-bold text-amber-300 tracking-widest">${String(p.password == null ? '' : p.password).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</td>
                         <td class="p-3 text-center space-x-1">
                             <button onclick="window.openEditPesertaModal('${p.id}')" title="Edit" class="px-2 py-1 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 rounded text-[10px] transition"><i class="fa-solid fa-pen"></i></button>
+                            ${window.tombolBlokir(p)}
                         </td></tr>`;
                 });
                 html += `</tbody></table></div></div>
@@ -2640,7 +2641,7 @@
                     if (window.tidakHadir(p)) statusBadge = '<span class="px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[9px] font-bold uppercase tracking-widest">' + ({ SAKIT: 'SAKIT (S)', IZIN: 'IZIN (I)', ALPA: 'ALPA (A)' }[String(p.kehadiran).toUpperCase()] || '') + '</span>'; else if (String(p.status_blokir || '').toUpperCase() === 'BLOKIR') statusBadge = '<span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded text-[9px] font-bold uppercase tracking-widest">TERBLOKIR</span>';
                     else if (p.status_login === 'AKTIF') statusBadge = '<span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-[9px] font-bold uppercase tracking-widest animate-pulse">SEDANG LOGIN</span>';
                     else if (p.sudah_login) statusBadge = '<span class="px-2 py-0.5 bg-amber-500/20 text-amber-400 rounded text-[9px] font-bold uppercase tracking-widest">SUDAH LOGIN 1x (TERKUNCI)</span>';
-                    html += `<tr><td class="p-3 font-mono text-indigo-300 font-bold tracking-wide">${E(p.username)}</td><td class="p-3 text-white font-semibold tracking-tight">${E(p.nama)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.kelas)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.ruang || '-')}</td><td class="p-3 text-center">${statusBadge}</td><td class="p-3 text-center"><button onclick="window.resetAkunSiswa('${E(p.username)}')" class="px-2.5 py-1 bg-amber-500/20 text-amber-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition shadow"><i class="fa-solid fa-rotate-right mr-1"></i> Reset</button></td></tr>`;
+                    html += `<tr><td class="p-3 font-mono text-indigo-300 font-bold tracking-wide">${E(p.username)}</td><td class="p-3 text-white font-semibold tracking-tight">${E(p.nama)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.kelas)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.ruang || '-')}</td><td class="p-3 text-center">${statusBadge}</td><td class="p-3 text-center"><button onclick="window.resetAkunSiswa('${E(p.username)}')" class="px-2.5 py-1 bg-amber-500/20 text-amber-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition shadow"><i class="fa-solid fa-rotate-right mr-1"></i> Reset</button> ${window.tombolBlokir(p)}</td></tr>`;
                 });
                 html += `</tbody></table></div></div>`;
             }
@@ -2744,10 +2745,10 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label class="${lbD}">Pilih Ruang</label><select id="dn-ruang" onchange="window.dnPreview()" class="${slD}">${opsiRuangD}</select></div>
                             <div><label class="${lbD}">Jumlah Kolom (kursi per baris)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 6)}" oninput="window.dnPreview()" class="${slD}"></div>
-                            <div><label class="${lbD}">Pola Penomoran</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
+                            <div><label class="${lbD}">Pola Urutan Kursi</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
                             <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="nama" ${sel('urut', 'nama', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'nama', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'nama', 'username')}>Username</option></select></div>
                             <div class="md:col-span-2"><label class="${lbD}">Judul Kegiatan</label><input type="text" id="dn-judul" value="${window.escHtml(dv('judul', 'SUMATIF AKHIR SEMESTER (SAS) GANJIL'))}" oninput="window.dnPreview()" class="${slD}"></div>
-                            <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-user" ${dv('user', false) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan username</label></div>
+                            <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label></div>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-2"><button onclick="window.dnSimpan()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-floppy-disk mr-2"></i> Simpan Pengaturan</button><button onclick="window.cetakDenahView()" class="w-full py-2.5 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-print mr-2"></i> Cetak Denah</button></div>
                         <p class="text-[9px] text-slate-500 font-medium"><i class="fa-solid fa-circle-info mr-1"></i>Peserta diambil dari ruang yang diatur di menu <b>Data Siswa</b>. Keterangan shift pagi/siang pada denah mengikuti nomor ruang dan jam di <b>Pengaturan</b>.</p>
@@ -2886,10 +2887,10 @@
 
         /* Nomor ruang pada pintu: satu ruang satu halaman A4, dengan garis tepi */
         /* ===== Denah tempat duduk peserta (penomoran ular) ===== */
-        window.DENAH_CSS = ".dn-wrap{background:#fff;color:#000;font-family:'Times New Roman',Times,serif;padding:10px;border-radius:12px}.dn-wrap .jd{text-align:center;font-weight:bold;font-size:15pt;text-decoration:underline;margin:4px 0 2px}.dn-wrap .sb{text-align:center;font-size:11pt;margin:0 0 2px}.dn-wrap .sh{text-align:center;font-size:9.5pt;margin:0 0 8px;color:#222}.dn-wrap .pengawas{border:2px solid #000;text-align:center;font-weight:bold;padding:6px;margin:6px auto 4px;width:45%;font-size:11pt}.dn-wrap table.denah{width:100%;border-collapse:separate;border-spacing:6px;table-layout:fixed}.dn-wrap table.denah td{border:1.5px solid #000;height:64px;text-align:center;vertical-align:middle;padding:3px;font-size:9pt;line-height:1.15;word-break:break-word;border-radius:4px}.dn-wrap table.denah td.kosong{border:1px dashed #bbb}.dn-wrap .no{display:block;font-weight:bold;font-size:14pt}.dn-wrap .nm{display:block;font-weight:bold}.dn-wrap .kl,.dn-wrap .us{display:block;font-size:8pt;color:#333}.dn-wrap .pintu{margin-top:4px;font-size:9pt;font-style:italic}";
+        window.DENAH_CSS = ".dn-wrap{background:#fff;color:#000;font-family:'Times New Roman',Times,serif;padding:10px;border-radius:12px}.dn-wrap .jd{text-align:center;font-weight:bold;font-size:15pt;text-decoration:underline;margin:4px 0 2px}.dn-wrap .sb{text-align:center;font-size:11pt;margin:0 0 2px}.dn-wrap .sh{text-align:center;font-size:9.5pt;margin:0 0 8px;color:#222}.dn-wrap .pengawas{border:2px solid #000;text-align:center;font-weight:bold;padding:6px;margin:6px auto 4px;width:45%;font-size:11pt}.dn-wrap table.denah{width:100%;border-collapse:separate;border-spacing:6px;table-layout:fixed}.dn-wrap table.denah td{border:1.5px solid #000;height:64px;text-align:center;vertical-align:middle;padding:3px;font-size:9pt;line-height:1.15;word-break:break-word;border-radius:4px}.dn-wrap table.denah td.kosong{border:1px dashed #bbb}.dn-wrap .no{display:block;font-weight:bold;font-size:12pt;letter-spacing:.3px}.dn-wrap .nm{display:block;font-weight:bold}.dn-wrap .kl,.dn-wrap .us{display:block;font-size:8pt;color:#333}.dn-wrap .pintu{margin-top:4px;font-size:9pt;font-style:italic}";
         window.dnOpsi = function() {
             const g = id => document.getElementById(id);
-            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 6)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: g('dn-user').checked };
+            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 6)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: false };
         };
         window.dnRuangList = function() { return [...new Set((window.appData.peserta || []).map(p => p.ruang).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true })); };
         window.dnPeserta = function(ruang, urut) {
@@ -2916,7 +2917,7 @@
         window.dnGridHtml = function(ruang, o) {
             const E = window.escHtml, grid = window.dnSusun(window.dnPeserta(ruang, o.urut), o.kolom, o.pola);
             if (!grid.length) return '<p style="text-align:center">Belum ada peserta di ruang ini.</p>';
-            const baris = grid.map(row => '<tr>' + row.map(s => s ? '<td><span class="no">' + s.no + '</span><span class="nm">' + E(s.p.nama) + '</span>' + (o.kelas ? '<span class="kl">' + E(s.p.kelas) + '</span>' : '') + (o.user ? '<span class="us">' + E(s.p.username) + '</span>' : '') + '</td>' : '<td class="kosong"></td>').join('') + '</tr>').join('');
+            const baris = grid.map(row => '<tr>' + row.map(s => s ? '<td><span class="no">' + E(s.p.username) + '</span><span class="nm">' + E(s.p.nama) + '</span>' + (o.kelas ? '<span class="kl">' + E(s.p.kelas) + '</span>' : '') + '</td>' : '<td class="kosong"></td>').join('') + '</tr>').join('');
             return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><table class="denah">' + baris + '</table><div class="pintu">Pintu masuk</div>';
         };
         window.dnHeaderHtml = function(ruang, o) {
@@ -4416,6 +4417,45 @@
             container.innerHTML = `<div class="glass-card-dark p-8 md:p-12 rounded-3xl text-center max-w-lg mx-auto space-y-6 mt-10 border border-red-500/50 shadow-[0_0_50px_rgba(239,68,68,0.3)]"><div class="w-24 h-24 bg-red-600 text-white rounded-full flex items-center justify-center mx-auto text-4xl shadow-xl animate-bounce"><i class="fa-solid fa-ban"></i></div><div><h2 class="text-2xl font-black text-red-500 uppercase tracking-tight mb-2 font-heading">AKUN DIBLOKIR!</h2><p class="text-[11px] text-slate-300">Terdeteksi melakukan pelanggaran ujian berkali-kali. Ujian dibatalkan otomatis.</p></div><button onclick="window.handleLogout()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl uppercase tracking-widest text-[10px] transition">Keluar Sesi</button></div>`;
         };
 
+
+        /* ===== BLOKIR MANUAL OLEH ADMIN ===== */
+        window.badgeBlokir = function(p) {
+            return String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? ' <span class="px-1.5 py-0.5 bg-red-500/20 text-red-400 rounded text-[8px] font-bold uppercase tracking-widest align-middle">TERBLOKIR</span>' : '';
+        };
+        window.tombolBlokir = function(p) {
+            const u = window.escHtml(p.username);
+            return String(p.status_blokir || '').toUpperCase() === 'BLOKIR'
+                ? `<button onclick="window.bukaBlokirSiswa('${u}')" title="Buka blokir" class="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded text-[10px] font-bold transition"><i class="fa-solid fa-lock-open"></i></button>`
+                : `<button onclick="window.blokirSiswa('${u}')" title="Blokir siswa" class="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-[10px] font-bold transition"><i class="fa-solid fa-ban"></i></button>`;
+        };
+        window._segarkanSetelahBlokir = function() {
+            if (window.currentRoute === 'peserta') window.loadDatabasePeserta(window.currentFilterTingkat);
+            else if (window.currentRoute === 'blokir') window.loadHadirDanGabung();
+            else if (window.currentRoute === 'dashboard') window.loadAdminDashboard();
+        };
+        window.blokirSiswa = function(username) {
+            const p = window.appData.peserta.find(x => String(x.username) === String(username)); if (!p) return;
+            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 15 detik).`, async () => {
+                const alasan = (prompt('Alasan blokir (opsional, misalnya: ribut / mencontek):', '') || '').trim();
+                await window.saveSiswaStatus(p.username, { status_blokir: 'BLOKIR', alasan_blokir: alasan || 'Diblokir oleh admin' });
+                window.showNotification(`${p.nama} diblokir.`);
+                window._segarkanSetelahBlokir();
+            });
+        };
+        window.bukaBlokirSiswa = async function(username) {
+            const p = window.appData.peserta.find(x => String(x.username) === String(username)); if (!p) return;
+            await window.saveSiswaStatus(p.username, { status_blokir: 'AKTIF', alasan_blokir: '' });
+            window.showNotification(`Blokir ${p.nama} dibuka.`);
+            window._segarkanSetelahBlokir();
+        };
+        /* dipanggil di perangkat siswa saat pemantau sesi mendeteksi akun diblokir admin */
+        window.forceBlockedByAdmin = function() {
+            if (!(window.currentUser && window.currentUser.role === 'siswa')) return;
+            clearInterval(window._sidWatch);
+            window.blockStudentDueToViolation();
+            const c = document.getElementById('content-container');
+            if (c) c.innerHTML = c.innerHTML.replace('Terdeteksi melakukan pelanggaran ujian berkali-kali. Ujian dibatalkan otomatis.', 'Akun Anda diblokir oleh admin/pengawas. Silakan hubungi pengawas ruang.');
+        };
     </script>
 </head>
 
