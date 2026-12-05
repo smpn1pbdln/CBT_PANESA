@@ -876,13 +876,13 @@
                 html += createNavLink('nav-kartu', 'fa-id-card', 'Ruang, Kartu & Meja');
                 html += createNavLink('nav-nilai', 'fa-square-poll-vertical', 'Rekap Nilai');
                 html += createNavLink('nav-ba', 'fa-file-signature', 'Berita Acara');
+                html += createNavLink('nav-tatatertib', 'fa-scroll', 'Tata Tertib Ujian');
                 html += createNavLink('nav-pengaturan-sekolah', 'fa-school', 'Profil & KOP');
                 html += createNavLink('nav-panduan', 'fa-circle-question', 'Tips & Panduan');
                 html += createNavLink('nav-supabase', 'fa-database', 'Konfigurasi Server');
             } else {
                 html += createNavLink('nav-token', 'fa-key', 'Token Ujian');
                 html += createNavLink('nav-ba', 'fa-file-signature', 'Isi Berita Acara');
-                html += createNavLink('nav-tatatertib', 'fa-scroll', 'Tata Tertib Ujian');
             }
             nav.innerHTML = html;
         }
@@ -2777,11 +2777,12 @@
                     <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-3xl space-y-4 mt-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label class="${lbD}">Pilih Ruang</label><select id="dn-ruang" onchange="window.dnPreview()" class="${slD}">${opsiRuangD}</select></div>
-                            <div><label class="${lbD}">Jumlah Kolom (kursi per baris, disarankan 3-4)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 3)}" oninput="window.dnPreview()" class="${slD}"></div>
-                            <div><label class="${lbD}">Pola Urutan Kursi</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
+                            <div><label class="${lbD}">Jumlah Kolom (kursi per baris, disarankan 4-5)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 4)}" oninput="window.dnPreview()" class="${slD}"></div>
+                            <div><label class="${lbD}">Pola Penomoran</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
                             <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="nama" ${sel('urut', 'nama', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'nama', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'nama', 'username')}>Username</option></select></div>
+                            <div class="md:col-span-2"><label class="${lbD}">Susunan Kursi</label><select id="dn-susun" onchange="window.dnPreview()" class="${slD}"><option value="selang" ${sel('susun', 'selang', 'selang')}>Selang-seling tingkat per kolom (kelas 8 | kelas 9 | kelas 8 | kelas 9 ...)</option><option value="biasa" ${sel('susun', 'selang', 'biasa')}>Biasa (berurutan sesuai Urutan Peserta)</option></select></div>
                             <div class="md:col-span-2"><label class="${lbD}">Judul Kegiatan</label><input type="text" id="dn-judul" value="${window.escHtml(dv('judul', 'SUMATIF AKHIR SEMESTER (SAS) GANJIL'))}" oninput="window.dnPreview()" class="${slD}"></div>
-                            <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label></div>
+                            <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-user" ${dv('user', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan username</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-no" ${dv('no', false) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan nomor kursi</label></div>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-2"><button onclick="window.dnSimpan()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-floppy-disk mr-2"></i> Simpan Pengaturan</button><button onclick="window.cetakDenahView()" class="w-full py-2.5 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg"><i class="fa-solid fa-print mr-2"></i> Cetak Denah</button></div>
                         <p class="text-[9px] text-slate-500 font-medium"><i class="fa-solid fa-circle-info mr-1"></i>Peserta diambil dari ruang yang diatur di menu <b>Data Siswa</b>. Keterangan shift pagi/siang pada denah mengikuti nomor ruang dan jam di <b>Pengaturan</b>.</p>
@@ -2921,25 +2922,21 @@
         /* Nomor ruang pada pintu: satu ruang satu halaman A4, dengan garis tepi */
         /* ===== Denah tempat duduk peserta (penomoran ular) ===== */
         window.DENAH_CSS = `.dn-wrap{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}.dn-wrap *{box-sizing:border-box}
-.dn-wrap .dn-page{width:210mm;height:296mm;padding:9mm 10mm;display:flex;flex-direction:column;overflow:hidden;background:#fff}
-.dn-wrap .kop{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #000;padding-bottom:4px;margin-bottom:4px}.dn-wrap .kop img{width:16mm;height:16mm;object-fit:contain}.dn-wrap .kop-text{flex:1;text-align:center;line-height:1.15}.dn-wrap .kop-text h2{font-size:10pt;font-weight:normal;margin:0}.dn-wrap .kop-text h1{font-size:13pt;margin:1px 0}.dn-wrap .kop-text p{font-size:8.5pt;margin:0}
-.dn-wrap .jd{text-align:center;font-weight:bold;font-size:14pt;text-decoration:underline;margin:2px 0 1px}.dn-wrap .sb{text-align:center;font-size:10.5pt;margin:0 0 1px}.dn-wrap .sh{text-align:center;font-size:9pt;margin:0 0 3px;color:#222}
-.dn-wrap .pengawas{border:2px solid #000;text-align:center;font-weight:bold;padding:3px;margin:3px auto 4px;width:45%;font-size:10pt}
-.dn-wrap .dn-grid{flex:1;min-height:0;display:grid;gap:2mm;align-content:start}
-.dn-wrap .sc{border:0.4mm solid #000;border-radius:1.5mm;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:1mm 1.5mm;min-height:0}.dn-wrap .sc.kosong{border:0.3mm dashed #bbb}
-.dn-wrap .sc-in{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.8mm}
-.dn-wrap .sc-r{font-weight:bold;letter-spacing:.5px;border-bottom:.4mm solid #000;padding:0 3mm .6mm;line-height:1.1}
-.dn-wrap .sc-n{font-weight:bold;line-height:1.15;text-transform:uppercase;max-height:2.4em;overflow:hidden;width:100%;word-break:break-word}
-.dn-wrap .sc-i{line-height:1.2}.dn-wrap .sep{font-style:normal}
-.dn-wrap .c-a .sc-r,.dn-wrap .c-a .sc-n{font-size:11pt}.dn-wrap .c-a .sc-i{font-size:9pt}
-.dn-wrap .c-b .sc-r,.dn-wrap .c-b .sc-n{font-size:10pt}.dn-wrap .c-b .sc-i{font-size:8pt}
-.dn-wrap .c-c .sc-r,.dn-wrap .c-c .sc-n{font-size:8.5pt}.dn-wrap .c-c .sc-i{font-size:7pt}
-.dn-wrap .c-d .sc-r,.dn-wrap .c-d .sc-n{font-size:7.5pt}.dn-wrap .c-d .sc-i{font-size:6pt}
-.dn-wrap .c-b .sc-i span,.dn-wrap .c-c .sc-i span,.dn-wrap .c-d .sc-i span{display:block}.dn-wrap .c-b .sep,.dn-wrap .c-c .sep,.dn-wrap .c-d .sep{display:none}
-.dn-wrap .pintu{text-align:center;margin-top:3px;font-size:9pt;font-style:italic}`;
+.dn-wrap .dn-page{width:297mm;height:209mm;padding:6mm 7mm;background:#fff;display:flex}
+.dn-wrap .dn-fr{flex:1;border:1px solid #000;padding:2px;display:flex;min-height:0}
+.dn-wrap .dn-fi{flex:1;border:2px solid #000;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.dn-wrap .hd{display:flex;align-items:center;background:#e5e7eb;border-bottom:4px double #000;padding:3px 8px}
+.dn-wrap .hd img{width:17mm;height:17mm;object-fit:contain}.dn-wrap .hd .sp{width:17mm}
+.dn-wrap .hd-t{flex:1;text-align:center;line-height:1.15}.dn-wrap .hd-t .t1{font-size:14pt;font-weight:bold;letter-spacing:.5px}.dn-wrap .hd-t .t2{font-size:11pt;font-weight:900}.dn-wrap .hd-t .t3{font-size:10.5pt;font-weight:bold}
+.dn-wrap .inf{padding:4px 10px 2px;font-size:9.5pt}.dn-wrap .inf table{border-collapse:collapse;font-size:inherit}.dn-wrap .inf td{padding:1px 0;vertical-align:top}.dn-wrap .inf td.l{width:28mm}.dn-wrap .inf td.k{width:6mm;text-align:center}
+.dn-wrap .pengawas{border:1px solid #000;background:#f3f4f6;text-align:center;font-weight:bold;padding:3px;margin:3px auto 5px;width:45%;font-size:10pt}
+.dn-wrap .dn-grid{flex:1;min-height:0;display:grid;gap:2.5mm;align-content:start;padding:0 8px 6px;font-size:var(--fs,8pt)}
+.dn-wrap .sc{border:1px solid #000;background:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 3px;overflow:hidden;min-height:0}.dn-wrap .sc.kosong{border:1px dashed #bbb}
+.dn-wrap .sc-in{width:100%;line-height:1.15}
+.dn-wrap .no{font-size:1.5em;font-weight:bold}.dn-wrap .nm{font-weight:bold;text-transform:uppercase}.dn-wrap .us{font-size:.85em;color:#222}.dn-wrap .kl{font-size:.85em}`;
         window.dnOpsi = function() {
             const g = id => document.getElementById(id);
-            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 3)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: false };
+            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 4)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: g('dn-user').checked, no: g('dn-no').checked, susun: (g('dn-susun') || {}).value || 'biasa' };
         };
         window.dnRuangList = function() { return [...new Set((window.appData.peserta || []).map(p => p.ruang).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true })); };
         window.dnPeserta = function(ruang, urut) {
@@ -2958,35 +2955,46 @@
             }
             return grid;
         };
+        /* Susunan selang-seling: kolom-kolom bergantian antar tingkat (mis. kelas 8 | kelas 9 | kelas 8 | kelas 9 ...). Mengembalikan null bila ruang hanya berisi satu tingkat. */
+        window.dnSusunSelang = function(list, cols, pola) {
+            const tk = p => String(p.tingkat != null && p.tingkat !== '' ? p.tingkat : ((String(p.kelas || '').match(/\d+/) || [''])[0]));
+            const grup = {}; list.forEach(p => { (grup[tk(p)] = grup[tk(p)] || []).push(p); });
+            const kunci = Object.keys(grup).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+            if (kunci.length < 2 || cols < kunci.length) return null;
+            const kolomGrup = kunci.map(() => []); for (let c = 0; c < cols; c++) kolomGrup[c % kunci.length].push(c);
+            const rows = Math.max(...kunci.map((k, gi) => Math.ceil(grup[k].length / kolomGrup[gi].length)));
+            const noPos = window.dnSusun(Array.from({ length: rows * cols }, (_, i) => ({ i })), cols, pola); // nomor kursi mengikuti pola penomoran
+            const grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+            kunci.forEach((k, gi) => { const kc = kolomGrup[gi]; grup[k].forEach((p, i) => { const r = Math.floor(i / kc.length), c = kc[i % kc.length]; grid[r][c] = { p }; }); });
+            noPos.forEach((row, r) => row.forEach((cell, c) => { if (cell && grid[r][c]) grid[r][c].no = cell.no; }));
+            return grid;
+        };
         window.dnShiftTeks = function(ruang) {
             if (!window.nomorRuang(ruang)) return '';
             const c = window.getShiftCfg();
             return 'Shift ' + window.shiftRingkas(ruang) + ' (Pagi ' + c.pagi[0] + '–' + c.pagi[1] + ', Siang ' + c.siang[0] + '–' + c.siang[1] + ')';
         };
         window.dnGridHtml = function(ruang, o) {
-            const E = window.escHtml, cols = o.kolom, grid = window.dnSusun(window.dnPeserta(ruang, o.urut), cols, o.pola);
+            const E = window.escHtml, cols = o.kolom, daftar = window.dnPeserta(ruang, o.urut), grid = (o.susun === 'selang' ? window.dnSusunSelang(daftar, cols, o.pola) : null) || window.dnSusun(daftar, cols, o.pola);
             if (!grid.length) return '<p style="text-align:center">Belum ada peserta di ruang ini.</p>';
-            const cls = cols <= 3 ? 'c-a' : (cols === 4 ? 'c-b' : (cols <= 6 ? 'c-c' : 'c-d'));
-            const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in"><div class="sc-r">' + E(String(ruang).toUpperCase()) + '</div><div class="sc-n">' + E(s.p.nama) + '</div>' + (o.kelas ? '<div class="sc-i"><span>Kelas : <b>' + E(s.p.kelas) + '</b></span></div>' : '') + '</div></div>' : '<div class="sc kosong"></div>').join('')).join('');
-            return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><div class="dn-grid ' + cls + '" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + grid.length + ',minmax(0,45mm))">' + cells + '</div>';
+            const rows = grid.length; let fs = rows <= 5 ? 9 : (rows <= 7 ? 8.5 : (rows <= 9 ? 8 : 7)); if (cols >= 7) fs -= .5; if (cols >= 9) fs -= .5; if (cols >= 11) fs -= .5;
+            const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in">' + (o.no ? '<div class="no">' + s.no + '</div>' : '') + '<div class="nm">' + E(s.p.nama) + '</div>' + (o.user ? '<div class="us">' + E(s.p.username) + '</div>' : '') + (o.kelas ? '<div class="kl">' + E(s.p.kelas) + '</div>' : '') + '</div></div>' : '<div class="sc kosong"></div>').join('')).join('');
+            return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><div class="dn-grid" style="--fs:' + fs + 'pt;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + rows + ',minmax(0,26mm))">' + cells + '</div>';
         };
         window.dnHeaderHtml = function(ruang, o) {
             const E = window.escHtml, gs = window.globalSettings || {}, n = (window.appData.peserta || []).filter(p => p.ruang === ruang).length, shift = window.dnShiftTeks(ruang);
-            return '<div class="jd">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="sb">' + E(o.judul) + (gs.tahunPelajaran ? ' · Tahun Ajaran ' + E(gs.tahunPelajaran) : '') + '</div><div class="sb"><b>' + E(ruang) + '</b> · ' + n + ' peserta</div>' + (shift ? '<div class="sh">' + E(shift) + '</div>' : '');
+            return '<div class="hd"><img src="' + (gs.logoUrl || '') + '"><div class="hd-t"><div class="t1">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="t2">' + E(o.judul) + '</div><div class="t3">' + E(gs.namaSekolah || '') + '</div>' + (gs.tahunPelajaran ? '<div class="t3">TAHUN AJARAN ' + E(gs.tahunPelajaran) + '</div>' : '') + '</div><div class="sp"></div></div><div class="inf"><table><tr><td class="l">Ruang</td><td class="k">:</td><td><b>' + E(ruang) + '</b></td></tr><tr><td class="l">Jumlah Peserta</td><td class="k">:</td><td><b>' + n + ' siswa</b></td></tr>' + (shift ? '<tr><td class="l">Shift</td><td class="k">:</td><td>' + E(shift) + '</td></tr>' : '') + '</table></div>';
         };
-        window.dnKopHtml = function() {
-            const E = window.escHtml, gs = window.globalSettings || {};
-            return '<div class="kop"><img src="' + (gs.logoKiri || gs.logoKab || gs.logoUrl || '') + '"><div class="kop-text"><h2>' + E(gs.pemkab || 'PEMERINTAH KABUPATEN CIREBON') + '<br>' + E(gs.dinas || 'DINAS PENDIDIKAN') + '</h2><h1>' + E(gs.namaSekolah || '') + '</h1><p>' + window.kopAlamat() + '</p></div><img src="' + (gs.logoUrl || '') + '"></div>';
-        };
+        window.dnKopHtml = function() { return ''; }; /* kop sekarang menyatu dengan header denah */
         window.dnPreview = function() {
             const box = document.getElementById('dn-preview'); if (!box) return;
             const o = window.dnOpsi(), rooms = window.dnRuangList(), r = o.ruang === 'semua' ? rooms[0] : o.ruang;
             if (!r) { box.innerHTML = '<div class="text-slate-500 text-[11px]">Belum ada ruang. Atur ruang siswa di menu Data Siswa terlebih dahulu.</div>'; return; }
-            box.innerHTML = '<style>' + window.DENAH_CSS + '</style><p class="text-[10px] text-slate-400 mb-2">Pratinjau ' + window.escHtml(r) + ' &middot; kertas A4 portrait, 1 lembar per ruang' + (o.ruang === 'semua' ? ' (saat dicetak, semua ruang masing-masing satu lembar)' : '') + '</p><div class="overflow-auto"><div class="dn-wrap" style="zoom:.6;width:210mm;border:1px solid #475569"><div class="dn-page">' + window.dnKopHtml() + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div></div>';
+            box.innerHTML = '<style>' + window.DENAH_CSS + '</style><p class="text-[10px] text-slate-400 mb-2">Pratinjau ' + window.escHtml(r) + ' &middot; kertas A4 landscape, 1 lembar per ruang' + (o.ruang === 'semua' ? ' (saat dicetak, semua ruang masing-masing satu lembar)' : '') + '</p><div class="overflow-auto"><div class="dn-wrap" style="zoom:.6;width:297mm;border:1px solid #475569"><div class="dn-page"><div class="dn-fr"><div class="dn-fi">' + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div></div></div></div>';
         };
         window.dnSimpan = async function() {
             const o = window.dnOpsi();
-            window.globalSettings.denah = { kolom: o.kolom, pola: o.pola, urut: o.urut, judul: o.judul, kelas: o.kelas, user: o.user };
+            window.globalSettings.denah = { kolom: o.kolom, pola: o.pola, urut: o.urut, judul: o.judul, kelas: o.kelas, user: o.user, no: o.no, susun: o.susun };
             await window.simpanGlobalSettingsCepat();
             window.showNotification('Pengaturan denah disimpan.');
         };
@@ -2995,8 +3003,8 @@
             const rooms = window.dnRuangList().filter(r => o.ruang === 'semua' || r === o.ruang);
             if (!rooms.length) return window.showNotification('Belum ada ruang. Atur ruang siswa di menu Data Siswa terlebih dahulu!');
             const kop = window.dnKopHtml();
-            const pages = rooms.map(r => '<div class="dn-wrap pg"><div class="dn-page">' + kop + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div>').join('');
-            const css = window.DENAH_CSS + 'html,body{margin:0;padding:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}@page{size:A4 portrait;margin:0}';
+            const pages = rooms.map(r => '<div class="dn-wrap pg"><div class="dn-page"><div class="dn-fr"><div class="dn-fi">' + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div></div></div>').join('');
+            const css = window.DENAH_CSS + 'html,body{margin:0;padding:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}@page{size:A4 landscape;margin:0}';
             const w = window.open('', '_blank'); if (!w) return window.showNotification('Pop-up diblokir. Izinkan pop-up untuk mencetak.');
             w.document.write('<html><head><title>Denah Tempat Duduk</title><style>' + css + '</style></head><body>' + pages + '<script>setTimeout(()=>window.print(),500);<\\/script></body></html>');
             w.document.close();
@@ -4110,21 +4118,7 @@
                     </div>
                 </div>
                 
-                <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 space-y-4 mt-6">
-                    <h2 class="text-base font-bold text-amber-400 font-heading tracking-tight"><i class="fa-solid fa-computer mr-2"></i>Panduan Instal XAMPP (Server Lokal Lab Komputer)</h2>
-                    <div class="text-[11px] text-slate-300 space-y-3 leading-relaxed">
-                        <div class="bg-amber-500/10 border border-amber-500/30 p-4 rounded-2xl"><p><b class="text-amber-300">Catatan penting:</b> XAMPP hanya berfungsi sebagai <i>web server (Apache)</i> yang menyajikan file aplikasi ini ke komputer siswa lewat jaringan lokal. Data ujian tetap tersimpan di Supabase (atau di browser jika Supabase tidak diaktifkan), jadi MySQL pada XAMPP tidak dipakai. Jika sinkronisasi Supabase aktif, komputer siswa tetap membutuhkan koneksi internet.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 1: Unduh XAMPP</h3><p>Buka <i>apachefriends.org</i>, lalu unduh XAMPP untuk <b>Windows</b> (pilih versi PHP 8.x terbaru). Ukuran file sekitar 150 MB.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 2: Jalankan Installer</h3><p>Klik kanan file installer, pilih <b>Run as administrator</b>. Jika muncul peringatan antivirus atau UAC, pilih <i>Yes/Allow</i>. Pada pilihan komponen, centang minimal <b>Apache</b> (MySQL, PHP, dan phpMyAdmin boleh dibiarkan tercentang). Klik <i>Next</i> sampai selesai.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 3: Pilih Folder Instalasi</h3><p>Gunakan folder bawaan <b>C:\\xampp</b>. Hindari <i>C:\\Program Files</i> karena izin akses Windows sering menghambat Apache.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 4: Jalankan Apache</h3><p>Buka <b>XAMPP Control Panel</b>, lalu klik <b>Start</b> pada baris Apache sampai statusnya berwarna hijau. Agar Apache otomatis menyala bersama komputer, centang kotak <b>Svc</b> (Service) di sebelah Apache.</p><p class="mt-2">Jika gagal dan muncul <i>Port 80 in use</i>, tutup aplikasi yang memakai port 80 (Skype, IIS, atau VPN). Atau ubah port lewat <b>Config → httpd.conf</b>, ganti baris berikut, lalu start ulang:</p><code class="block text-[9.5px] font-mono bg-slate-950 p-2.5 rounded-xl text-emerald-400 break-all mt-1.5">Listen 8080</code></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 5: Salin File Aplikasi CBT</h3><p>Buat folder <b>C:\\xampp\\htdocs\\cbt</b>. Salin file aplikasi ke dalamnya, lalu ganti namanya menjadi <b>index.html</b>.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 6: Uji di Komputer Server</h3><p>Buka browser (Chrome disarankan), lalu akses alamat berikut. Jika tampil halaman login CBT, instalasi berhasil.</p><code class="block text-[9.5px] font-mono bg-slate-950 p-2.5 rounded-xl text-emerald-400 break-all mt-1.5">http://localhost/cbt/</code></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 7: Akses dari Komputer Siswa</h3><p>Di komputer server, buka <i>Command Prompt</i>, ketik <b>ipconfig</b>, dan catat <b>IPv4 Address</b> (contoh 192.168.1.10). Di komputer siswa (satu jaringan/switch), buka:</p><code class="block text-[9.5px] font-mono bg-slate-950 p-2.5 rounded-xl text-emerald-400 break-all mt-1.5">http://192.168.1.10/cbt/</code><p class="mt-2">Jika tidak bisa dibuka, izinkan Apache di <b>Windows Defender Firewall</b> (centang <i>Private networks</i>), atau buat <i>Inbound Rule</i> untuk port 80. Pastikan IP server diset <b>statis</b> agar alamatnya tidak berubah.</p></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 8: Persiapan Hari Ujian</h3><ul class="list-disc ml-4 space-y-1"><li>Matikan mode <i>Sleep</i>/<i>Hibernate</i> pada komputer server.</li><li>Sambungkan server ke UPS atau sumber listrik stabil.</li><li>Jangan menutup atau mematikan Apache selama ujian berlangsung.</li><li>Uji dari 2–3 komputer siswa sehari sebelum ujian (H-1).</li><li>Simpan cadangan file aplikasi dan ekspor data soal ke Excel.</li></ul></div>
-                        <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-700"><h3 class="font-bold text-white mb-1">Langkah 9: Cara Siswa Mengerjakan di Komputer Lab (XAMPP)</h3><p>Pastikan XAMPP sudah terinstal di komputer server sesuai langkah di atas, lalu salin file aplikasi ke:</p><code class="block text-[9.5px] font-mono bg-slate-950 p-2.5 rounded-xl text-emerald-400 break-all mt-1.5">C:\\xampp\\htdocs\\cbt\\index.html</code><ol class="list-decimal ml-4 space-y-2 mt-3"><li>Komputer siswa membuka alamat <b>http://IP-server/cbt/</b> (contoh <code class="inline-block text-[9.5px] font-mono bg-slate-950 p-2.5 rounded-xl text-emerald-400 break-all">http://192.168.1.10/cbt/</code>).</li><li><b>Jaringan lab harus punya internet</b>, karena nilai dan soal tetap dikirim ke Supabase. Jika tidak ada internet, jalankan ujian terlebih dahulu, lalu sambungkan internet dan klik tombol <b>Kirim Ulang Hasil Lokal</b> pada menu Rekap Nilai.</li></ol></div>
-                    </div>
-                </div>
+
                 </div>
             `;
         };
