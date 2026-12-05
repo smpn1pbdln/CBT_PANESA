@@ -2934,7 +2934,7 @@
             const E = window.escHtml, cols = o.kolom, grid = window.dnSusun(window.dnPeserta(ruang, o.urut), cols, o.pola);
             if (!grid.length) return '<p style="text-align:center">Belum ada peserta di ruang ini.</p>';
             const cls = cols <= 3 ? 'c-a' : (cols === 4 ? 'c-b' : (cols <= 6 ? 'c-c' : 'c-d'));
-            const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in"><div class="sc-r">' + E(String(ruang).toUpperCase()) + '</div><div class="sc-n">' + E(s.p.nama) + '</div><div class="sc-i"><span>Username : <b>' + E(s.p.username) + '</b></span>' + (o.kelas ? '<i class="sep"> | </i><span>Kelas : <b>' + E(s.p.kelas) + '</b></span>' : '') + '</div></div></div>' : '<div class="sc kosong"></div>').join('')).join('');
+            const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in"><div class="sc-r">' + E(String(ruang).toUpperCase()) + '</div><div class="sc-n">' + E(s.p.nama) + '</div>' + (o.kelas ? '<div class="sc-i"><span>Kelas : <b>' + E(s.p.kelas) + '</b></span></div>' : '') + '</div></div>' : '<div class="sc kosong"></div>').join('')).join('');
             return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><div class="dn-grid ' + cls + '" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + grid.length + ',minmax(0,45mm))">' + cells + '</div>';
         };
         window.dnHeaderHtml = function(ruang, o) {
