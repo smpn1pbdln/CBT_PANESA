@@ -2744,7 +2744,7 @@
                     <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-3xl space-y-4 mt-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div><label class="${lbD}">Pilih Ruang</label><select id="dn-ruang" onchange="window.dnPreview()" class="${slD}">${opsiRuangD}</select></div>
-                            <div><label class="${lbD}">Jumlah Kolom (kursi per baris)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 6)}" oninput="window.dnPreview()" class="${slD}"></div>
+                            <div><label class="${lbD}">Jumlah Kolom (kursi per baris, disarankan 3-4)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 3)}" oninput="window.dnPreview()" class="${slD}"></div>
                             <div><label class="${lbD}">Pola Urutan Kursi</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
                             <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="nama" ${sel('urut', 'nama', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'nama', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'nama', 'username')}>Username</option></select></div>
                             <div class="md:col-span-2"><label class="${lbD}">Judul Kegiatan</label><input type="text" id="dn-judul" value="${window.escHtml(dv('judul', 'SUMATIF AKHIR SEMESTER (SAS) GANJIL'))}" oninput="window.dnPreview()" class="${slD}"></div>
@@ -2887,10 +2887,26 @@
 
         /* Nomor ruang pada pintu: satu ruang satu halaman A4, dengan garis tepi */
         /* ===== Denah tempat duduk peserta (penomoran ular) ===== */
-        window.DENAH_CSS = ".dn-wrap{background:#fff;color:#000;font-family:'Times New Roman',Times,serif;padding:10px;border-radius:12px}.dn-wrap .jd{text-align:center;font-weight:bold;font-size:15pt;text-decoration:underline;margin:4px 0 2px}.dn-wrap .sb{text-align:center;font-size:11pt;margin:0 0 2px}.dn-wrap .sh{text-align:center;font-size:9.5pt;margin:0 0 8px;color:#222}.dn-wrap .pengawas{border:2px solid #000;text-align:center;font-weight:bold;padding:6px;margin:6px auto 4px;width:45%;font-size:11pt}.dn-wrap table.denah{width:100%;border-collapse:separate;border-spacing:6px;table-layout:fixed}.dn-wrap table.denah td{border:1.5px solid #000;height:64px;text-align:center;vertical-align:middle;padding:3px;font-size:9pt;line-height:1.15;word-break:break-word;border-radius:4px}.dn-wrap table.denah td.kosong{border:1px dashed #bbb}.dn-wrap .no{display:block;font-weight:bold;font-size:12pt;letter-spacing:.3px}.dn-wrap .nm{display:block;font-weight:bold}.dn-wrap .kl,.dn-wrap .us{display:block;font-size:8pt;color:#333}.dn-wrap .pintu{margin-top:4px;font-size:9pt;font-style:italic}";
+        window.DENAH_CSS = `.dn-wrap{background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif}.dn-wrap *{box-sizing:border-box}
+.dn-wrap .dn-page{width:210mm;height:296mm;padding:9mm 10mm;display:flex;flex-direction:column;overflow:hidden;background:#fff}
+.dn-wrap .kop{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #000;padding-bottom:4px;margin-bottom:4px}.dn-wrap .kop img{width:16mm;height:16mm;object-fit:contain}.dn-wrap .kop-text{flex:1;text-align:center;line-height:1.15}.dn-wrap .kop-text h2{font-size:10pt;font-weight:normal;margin:0}.dn-wrap .kop-text h1{font-size:13pt;margin:1px 0}.dn-wrap .kop-text p{font-size:8.5pt;margin:0}
+.dn-wrap .jd{text-align:center;font-weight:bold;font-size:14pt;text-decoration:underline;margin:2px 0 1px}.dn-wrap .sb{text-align:center;font-size:10.5pt;margin:0 0 1px}.dn-wrap .sh{text-align:center;font-size:9pt;margin:0 0 3px;color:#222}
+.dn-wrap .pengawas{border:2px solid #000;text-align:center;font-weight:bold;padding:3px;margin:3px auto 4px;width:45%;font-size:10pt}
+.dn-wrap .dn-grid{flex:1;min-height:0;display:grid;gap:2mm;align-content:start}
+.dn-wrap .sc{border:0.4mm solid #000;border-radius:1.5mm;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:1mm 1.5mm;min-height:0}.dn-wrap .sc.kosong{border:0.3mm dashed #bbb}
+.dn-wrap .sc-in{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.8mm}
+.dn-wrap .sc-r{font-weight:bold;letter-spacing:.5px;border-bottom:.4mm solid #000;padding:0 3mm .6mm;line-height:1.1}
+.dn-wrap .sc-n{font-weight:bold;line-height:1.15;text-transform:uppercase;max-height:2.4em;overflow:hidden;width:100%;word-break:break-word}
+.dn-wrap .sc-i{line-height:1.2}.dn-wrap .sep{font-style:normal}
+.dn-wrap .c-a .sc-r,.dn-wrap .c-a .sc-n{font-size:11pt}.dn-wrap .c-a .sc-i{font-size:9pt}
+.dn-wrap .c-b .sc-r,.dn-wrap .c-b .sc-n{font-size:10pt}.dn-wrap .c-b .sc-i{font-size:8pt}
+.dn-wrap .c-c .sc-r,.dn-wrap .c-c .sc-n{font-size:8.5pt}.dn-wrap .c-c .sc-i{font-size:7pt}
+.dn-wrap .c-d .sc-r,.dn-wrap .c-d .sc-n{font-size:7.5pt}.dn-wrap .c-d .sc-i{font-size:6pt}
+.dn-wrap .c-b .sc-i span,.dn-wrap .c-c .sc-i span,.dn-wrap .c-d .sc-i span{display:block}.dn-wrap .c-b .sep,.dn-wrap .c-c .sep,.dn-wrap .c-d .sep{display:none}
+.dn-wrap .pintu{text-align:center;margin-top:3px;font-size:9pt;font-style:italic}`;
         window.dnOpsi = function() {
             const g = id => document.getElementById(id);
-            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 6)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: false };
+            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 3)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: false };
         };
         window.dnRuangList = function() { return [...new Set((window.appData.peserta || []).map(p => p.ruang).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true })); };
         window.dnPeserta = function(ruang, urut) {
@@ -2915,20 +2931,25 @@
             return 'Shift ' + window.shiftRingkas(ruang) + ' (Pagi ' + c.pagi[0] + '–' + c.pagi[1] + ', Siang ' + c.siang[0] + '–' + c.siang[1] + ')';
         };
         window.dnGridHtml = function(ruang, o) {
-            const E = window.escHtml, grid = window.dnSusun(window.dnPeserta(ruang, o.urut), o.kolom, o.pola);
+            const E = window.escHtml, cols = o.kolom, grid = window.dnSusun(window.dnPeserta(ruang, o.urut), cols, o.pola);
             if (!grid.length) return '<p style="text-align:center">Belum ada peserta di ruang ini.</p>';
-            const baris = grid.map(row => '<tr>' + row.map(s => s ? '<td><span class="no">' + E(s.p.username) + '</span><span class="nm">' + E(s.p.nama) + '</span>' + (o.kelas ? '<span class="kl">' + E(s.p.kelas) + '</span>' : '') + '</td>' : '<td class="kosong"></td>').join('') + '</tr>').join('');
-            return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><table class="denah">' + baris + '</table><div class="pintu">Pintu masuk</div>';
+            const cls = cols <= 3 ? 'c-a' : (cols === 4 ? 'c-b' : (cols <= 6 ? 'c-c' : 'c-d'));
+            const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in"><div class="sc-r">' + E(String(ruang).toUpperCase()) + '</div><div class="sc-n">' + E(s.p.nama) + '</div><div class="sc-i"><span>Username : <b>' + E(s.p.username) + '</b></span>' + (o.kelas ? '<i class="sep"> | </i><span>Kelas : <b>' + E(s.p.kelas) + '</b></span>' : '') + '</div></div></div>' : '<div class="sc kosong"></div>').join('')).join('');
+            return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><div class="dn-grid ' + cls + '" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + grid.length + ',minmax(0,45mm))">' + cells + '</div>';
         };
         window.dnHeaderHtml = function(ruang, o) {
             const E = window.escHtml, gs = window.globalSettings || {}, n = (window.appData.peserta || []).filter(p => p.ruang === ruang).length, shift = window.dnShiftTeks(ruang);
             return '<div class="jd">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="sb">' + E(o.judul) + (gs.tahunPelajaran ? ' · Tahun Ajaran ' + E(gs.tahunPelajaran) : '') + '</div><div class="sb"><b>' + E(ruang) + '</b> · ' + n + ' peserta</div>' + (shift ? '<div class="sh">' + E(shift) + '</div>' : '');
         };
+        window.dnKopHtml = function() {
+            const E = window.escHtml, gs = window.globalSettings || {};
+            return '<div class="kop"><img src="' + (gs.logoKiri || gs.logoKab || gs.logoUrl || '') + '"><div class="kop-text"><h2>' + E(gs.pemkab || 'PEMERINTAH KABUPATEN CIREBON') + '<br>' + E(gs.dinas || 'DINAS PENDIDIKAN') + '</h2><h1>' + E(gs.namaSekolah || '') + '</h1><p>' + window.kopAlamat() + '</p></div><img src="' + (gs.logoUrl || '') + '"></div>';
+        };
         window.dnPreview = function() {
             const box = document.getElementById('dn-preview'); if (!box) return;
             const o = window.dnOpsi(), rooms = window.dnRuangList(), r = o.ruang === 'semua' ? rooms[0] : o.ruang;
             if (!r) { box.innerHTML = '<div class="text-slate-500 text-[11px]">Belum ada ruang. Atur ruang siswa di menu Data Siswa terlebih dahulu.</div>'; return; }
-            box.innerHTML = '<style>' + window.DENAH_CSS + '</style><p class="text-[10px] text-slate-400 mb-2">Pratinjau ' + window.escHtml(r) + (o.ruang === 'semua' ? ' (saat dicetak, semua ruang masing-masing satu halaman)' : '') + '</p><div class="dn-wrap overflow-x-auto">' + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div>';
+            box.innerHTML = '<style>' + window.DENAH_CSS + '</style><p class="text-[10px] text-slate-400 mb-2">Pratinjau ' + window.escHtml(r) + ' &middot; kertas A4 portrait, 1 lembar per ruang' + (o.ruang === 'semua' ? ' (saat dicetak, semua ruang masing-masing satu lembar)' : '') + '</p><div class="overflow-auto"><div class="dn-wrap" style="zoom:.6;width:210mm;border:1px solid #475569"><div class="dn-page">' + window.dnKopHtml() + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div></div>';
         };
         window.dnSimpan = async function() {
             const o = window.dnOpsi();
@@ -2937,14 +2958,14 @@
             window.showNotification('Pengaturan denah disimpan.');
         };
         window.cetakDenahView = function() {
-            const o = window.dnOpsi(), E = window.escHtml, gs = window.globalSettings || {};
+            const o = window.dnOpsi();
             const rooms = window.dnRuangList().filter(r => o.ruang === 'semua' || r === o.ruang);
             if (!rooms.length) return window.showNotification('Belum ada ruang. Atur ruang siswa di menu Data Siswa terlebih dahulu!');
-            const kop = '<div class="kop"><img src="' + (gs.logoKiri || gs.logoKab || gs.logoUrl || '') + '"><div class="kop-text"><h2>' + E(gs.pemkab || 'PEMERINTAH KABUPATEN CIREBON') + '<br>' + E(gs.dinas || 'DINAS PENDIDIKAN') + '</h2><h1>' + E(gs.namaSekolah || '') + '</h1><p>' + window.kopAlamat() + '</p></div><img src="' + (gs.logoUrl || '') + '"></div>';
-            const pages = rooms.map(r => '<div class="dn-wrap page">' + kop + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div>').join('');
-            const css = window.DENAH_CSS + '.dn-wrap{border-radius:0;padding:0}.kop{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #000;padding-bottom:6px;margin-bottom:8px}.kop img{width:78px;height:78px;object-fit:contain}.kop-text{flex:1;text-align:center;line-height:1.2}.kop-text h2{font-size:12pt;font-weight:normal;margin:0}.kop-text h1{font-size:16pt;margin:2px 0}.kop-text p{font-size:10pt;margin:0}body{margin:0}.page{page-break-after:always}.page:last-child{page-break-after:auto}@media print{@page{size:A4 ' + (o.kolom >= 9 ? 'landscape' : 'portrait') + ';margin:1cm}}';
+            const kop = window.dnKopHtml();
+            const pages = rooms.map(r => '<div class="dn-wrap pg"><div class="dn-page">' + kop + window.dnHeaderHtml(r, o) + window.dnGridHtml(r, o) + '</div></div>').join('');
+            const css = window.DENAH_CSS + 'html,body{margin:0;padding:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}@page{size:A4 portrait;margin:0}';
             const w = window.open('', '_blank'); if (!w) return window.showNotification('Pop-up diblokir. Izinkan pop-up untuk mencetak.');
-            w.document.write('<html><head><title>Denah Tempat Duduk</title><style>' + css + '</style></head><body>' + pages + '<script>setTimeout(()=>window.print(),500);<\/script></body></html>');
+            w.document.write('<html><head><title>Denah Tempat Duduk</title><style>' + css + '</style></head><body>' + pages + '<script>setTimeout(()=>window.print(),500);<\\/script></body></html>');
             w.document.close();
         };
         window.cetakPintuView = function() {
@@ -3584,8 +3605,9 @@
             }
         };
 
-        window.submitBeritaAcara = function(e) {
+        window.submitBeritaAcara = async function(e) {
             e.preventDefault();
+            if (window._baSending) return;
             if (!window.isCanvasSigned) { window.showNotification('⚠️ Tanda tangan tidak boleh kosong!'); return; }
 
             const mapel = document.getElementById('ba-mapel').value;
@@ -3593,6 +3615,12 @@
             const tanggal = document.getElementById('ba-tanggal').value;
             const ruang = document.getElementById('ba-ruang').value;
             { const rs = document.getElementById('ba-ruang'); const op = rs && rs.options[rs.selectedIndex]; if (op && op.disabled) { window.showNotification('Berita Acara untuk ruang dan mapel ini sudah dikirim.'); return; } }
+            /* Berita Acara hanya dapat dikirim 1x per pengawas untuk setiap mapel pada tanggal yang sama (juga 1x per ruang + mapel). Data terbaru ditarik dari server dulu agar tidak lolos karena data lokal usang. */
+            window._baSending = true;
+            try { if (window.baCloud()) await window.pullBeritaAcara(); } catch (err) {}
+            { const nmP = String((window.currentUser || {}).nama || '').trim().toLowerCase();
+              const sudahP = (window.appData.beritaAcara || []).some(b => b.tanggal === tanggal && b.mapel === mapel && (b.ruang === ruang || (nmP && String(b.pengawas || '').trim().toLowerCase() === nmP)));
+              if (sudahP) { window._baSending = false; window.showNotification('Berita Acara untuk mapel ini sudah dikirim. Berita Acara hanya dapat dikirim 1x dan tidak dapat dikirim ulang.'); window.updateRuangBA(); return; } }
             const hadir = document.getElementById('ba-hadir').value;
             const sakit = document.getElementById('ba-sakit').value;
             const izin = document.getElementById('ba-izin').value;
@@ -3606,7 +3634,7 @@
             const ttdDataUrl = canvas.toDataURL('image/png');
 
             const newData = { id: window.generateId(), ruang, tanggal, mapel, sesi: (window.shiftUntukRuang(ruang, new Date()) || {}).nama || '', pengawas: window.currentUser.nama, catatan: catatan || 'Nihil', hadir, sakit, izin, alpa, siswa_absen, ttd: ttdDataUrl };
-            window.appData.beritaAcara.push(newData);
+            window.appData.beritaAcara.push(newData); window._baSending = false;
             absenDipilih.forEach(x => { if (x.u) window.saveSiswaStatus(x.u, { kehadiran: x.st }); }); // siswa sakit/izin/alpa otomatis masuk Status, Reset & Terblokir di admin
             window.saveBeritaAcaraMerged(newData).then(ok => window.showNotification(ok === false ? 'PERHATIAN: Berita Acara tersimpan di perangkat ini tetapi BELUM sampai ke server. Jangan tutup aplikasi, pastikan internet aktif; akan dikirim ulang otomatis.' : 'Berita Acara berhasil dikirim dan sudah tersimpan di server.'));
             
