@@ -2779,8 +2779,8 @@
                             <div><label class="${lbD}">Pilih Ruang</label><select id="dn-ruang" onchange="window.dnPreview()" class="${slD}">${opsiRuangD}</select></div>
                             <div><label class="${lbD}">Jumlah Kolom (kursi per baris, disarankan 4-5)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 4)}" oninput="window.dnPreview()" class="${slD}"></div>
                             <div><label class="${lbD}">Pola Penomoran</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
-                            <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="nama" ${sel('urut', 'nama', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'nama', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'nama', 'username')}>Username</option></select></div>
-                            <div class="md:col-span-2"><label class="${lbD}">Susunan Kursi</label><select id="dn-susun" onchange="window.dnPreview()" class="${slD}"><option value="selang" ${sel('susun', 'selang', 'selang')}>Selang-seling tingkat per kolom (kelas 8 | kelas 9 | kelas 8 | kelas 9 ...)</option><option value="biasa" ${sel('susun', 'selang', 'biasa')}>Biasa (berurutan sesuai Urutan Peserta)</option></select></div>
+                            <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="kartu" ${sel('urut', 'kartu', 'kartu')}>Sesuai Kartu Peserta (urutan data siswa)</option><option value="nama" ${sel('urut', 'kartu', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'kartu', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'kartu', 'username')}>Username</option></select></div>
+                            <div class="md:col-span-2"><label class="${lbD}">Susunan Kursi</label><select id="dn-susun" onchange="window.dnPreview()" class="${slD}"><option value="selang" ${sel('susun', 'selang', 'selang')}>Selang-seling tingkat per kolom (kelas 8 | kelas 9 | kelas 8 | kelas 9 ...), sisa kursi kosong dilanjutkan berurutan</option><option value="biasa" ${sel('susun', 'selang', 'biasa')}>Biasa (berurutan sesuai Urutan Peserta)</option></select></div>
                             <div class="md:col-span-2"><label class="${lbD}">Judul Kegiatan</label><input type="text" id="dn-judul" value="${window.escHtml(dv('judul', 'SUMATIF AKHIR SEMESTER (SAS) GANJIL'))}" oninput="window.dnPreview()" class="${slD}"></div>
                             <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-user" ${dv('user', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan username</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-no" ${dv('no', false) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan nomor kursi</label></div>
                         </div>
@@ -2942,7 +2942,7 @@
         window.dnPeserta = function(ruang, urut) {
             const list = (window.appData.peserta || []).filter(p => p.ruang === ruang);
             const cNama = (a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id');
-            list.sort(urut === 'username' ? (a, b) => String(a.username || '').localeCompare(String(b.username || ''), 'id', { numeric: true }) : urut === 'kelas' ? (a, b) => String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || cNama(a, b) : cNama);
+            if (urut !== 'kartu') list.sort(urut === 'username' ? (a, b) => String(a.username || '').localeCompare(String(b.username || ''), 'id', { numeric: true }) : urut === 'kelas' ? (a, b) => String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || cNama(a, b) : cNama);
             return list;
         };
         window.dnSusun = function(list, cols, pola) { // kembalikan baris-baris kursi sesuai pola penomoran
@@ -2961,11 +2961,18 @@
             const grup = {}; list.forEach(p => { (grup[tk(p)] = grup[tk(p)] || []).push(p); });
             const kunci = Object.keys(grup).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
             if (kunci.length < 2 || cols < kunci.length) return null;
-            const kolomGrup = kunci.map(() => []); for (let c = 0; c < cols; c++) kolomGrup[c % kunci.length].push(c);
-            const rows = Math.max(...kunci.map((k, gi) => Math.ceil(grup[k].length / kolomGrup[gi].length)));
-            const noPos = window.dnSusun(Array.from({ length: rows * cols }, (_, i) => ({ i })), cols, pola); // nomor kursi mengikuti pola penomoran
-            const grid = Array.from({ length: rows }, () => Array(cols).fill(null));
-            kunci.forEach((k, gi) => { const kc = kolomGrup[gi]; grup[k].forEach((p, i) => { const r = Math.floor(i / kc.length), c = kc[i % kc.length]; grid[r][c] = { p }; }); });
+            const antri = kunci.map(k => grup[k].slice()); // antrean tiap tingkat, urutan mengikuti pilihan Urutan Peserta
+            const grid = [];
+            while (antri.some(a => a.length)) {
+                const baris = Array(cols).fill(null);
+                for (let c = 0; c < cols; c++) {
+                    let p = antri[c % kunci.length].shift(); // kolom ini milik tingkat tertentu
+                    if (!p) { const gj = antri.findIndex(a => a.length); if (gj < 0) break; p = antri[gj].shift(); } // tingkatnya habis: lanjutkan berurutan dengan sisa peserta (boleh sama kelas bersebelahan)
+                    baris[c] = { p };
+                }
+                grid.push(baris);
+            }
+            const noPos = window.dnSusun(Array.from({ length: grid.length * cols }, (_, i) => ({ i })), cols, pola); // nomor kursi mengikuti pola penomoran
             noPos.forEach((row, r) => row.forEach((cell, c) => { if (cell && grid[r][c]) grid[r][c].no = cell.no; }));
             return grid;
         };
@@ -2982,7 +2989,7 @@
             return '<div class="pengawas">MEJA PENGAWAS / DEPAN</div><div class="dn-grid" style="--fs:' + fs + 'pt;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + rows + ',minmax(0,26mm))">' + cells + '</div>';
         };
         window.dnHeaderHtml = function(ruang, o) {
-            const E = window.escHtml, gs = window.globalSettings || {}, n = (window.appData.peserta || []).filter(p => p.ruang === ruang).length, shift = window.dnShiftTeks(ruang);
+            const E = window.escHtml, gs = window.globalSettings || {}, n = (window.appData.peserta || []).filter(p => p.ruang === ruang).length, shift = window.shiftRingkas(ruang); /* sama dengan yang tercetak di Kartu Peserta */
             return '<div class="hd"><img src="' + (gs.logoUrl || '') + '"><div class="hd-t"><div class="t1">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="t2">' + E(o.judul) + '</div><div class="t3">' + E(gs.namaSekolah || '') + '</div>' + (gs.tahunPelajaran ? '<div class="t3">TAHUN AJARAN ' + E(gs.tahunPelajaran) + '</div>' : '') + '</div><div class="sp"></div></div><div class="inf"><table><tr><td class="l">Ruang</td><td class="k">:</td><td><b>' + E(ruang) + '</b></td></tr><tr><td class="l">Jumlah Peserta</td><td class="k">:</td><td><b>' + n + ' siswa</b></td></tr>' + (shift ? '<tr><td class="l">Shift</td><td class="k">:</td><td>' + E(shift) + '</td></tr>' : '') + '</table></div>';
         };
         window.dnKopHtml = function() { return ''; }; /* kop sekarang menyatu dengan header denah */
