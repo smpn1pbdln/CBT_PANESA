@@ -171,6 +171,7 @@
         window.isDirtyKey = function(k) { try { return !!(window._dirtyKeys && window._dirtyKeys[k]) || localStorage.getItem('cbt_dirty_' + k) === '1'; } catch (e) { return false; } };
         window.pushKeyToCloud = async function(key, silent) {
             let msg = '';
+            if (key === 'peserta') { let parsial = false; try { parsial = localStorage.getItem('cbt_peserta_parsial') === '1'; } catch (e) {} if (parsial) { if (!silent && window.showNotification) window.showNotification('Data peserta di perangkat ini belum lengkap sehingga tidak dikirim ke server. Muat ulang halaman lalu ulangi.'); return true; } }
             try {
                 let error = null;
                 if (key === 'soal') { try { await window.pushSoalChunks(); } catch (er) { error = er; } }
@@ -379,7 +380,7 @@
             try { localStorage.setItem('cbt_data_soal', JSON.stringify(window.appData.soal)); } catch (e) {}
             return true;
         };
-        window.pullCloud = function(keys) {
+        window.pullCloud = function(keys, opts) {
             if (!(window.globalSettings.useSupabase && window.supabaseClient)) return Promise.resolve([]);
             if (window._pullInflight) return window._pullInflight;
             const wanted = keys || ['soal','peserta','jadwal','hasil','pengawas','beritaAcara'];
@@ -388,8 +389,11 @@
                 if (wanted.includes('beritaAcara')) { try { if (await window.pullBeritaAcara()) changed.push('beritaAcara'); } catch (e) {} }
                 if (wanted.includes('soal')) { try { if (await window.pullSoal()) changed.push('soal'); } catch (e) {} }
                 const own = window._hasilOwnUser || null; // mode siswa: hanya data miliknya
+                const hemat = !!(opts && opts.hemat && (window.appData.peserta || []).length); // lewati unduhan daftar peserta (data statis sudah ada di perangkat); status siswa tetap diambil
+                const inc = !!(opts && opts.inkremental && !own && (window.appData.hasil || []).length); // dashboard: hanya unduh nilai yang lebih baru dari yang sudah dimiliki
+                const sejak = inc ? window.appData.hasil.reduce((m, h) => (h && h.waktu && h.waktu > m) ? h.waktu : m, '') : '';
                 // hanya unduh baris yang diminta (dulu SEMUA baris data ikut terunduh setiap kali, termasuk seluruh bank soal)
-                const keysAgg = wanted.filter(k => k !== 'beritaAcara' && k !== 'soal' && !(own && k === 'hasil')).map(k => 'cbt_data_' + k);
+                const keysAgg = wanted.filter(k => k !== 'beritaAcara' && k !== 'soal' && !(own && k === 'hasil') && !(hemat && k === 'peserta') && !(inc && sejak && k === 'hasil')).map(k => 'cbt_data_' + k);
                 if (!keysAgg.length) return changed;
                 try {
                     const { data, error } = await window.supabaseClient.from('cbt_panesa_data').select('key,value').in('key', keysAgg);
@@ -403,22 +407,24 @@
                         if (k === 'beritaAcara') return;
                         if (!wanted.includes(k) || !Array.isArray(row.value)) return;
                         if (window.isDirtyKey(k)) return; // perubahan lokal belum terkirim ke server: jangan ditimpa
+                        if (k === 'peserta') { window._pesertaAt = Date.now(); try { localStorage.removeItem('cbt_peserta_parsial'); } catch (e) {} }
                         if (k === 'peserta' && _sMap) window.applyStatusMap(row.value, _sMap);
                         if (JSON.stringify(window.appData[k]) !== JSON.stringify(row.value)) {
                             window.appData[k] = row.value; changed.push(k);
                             try { localStorage.setItem('cbt_data_' + k, JSON.stringify(row.value)); } catch(e) {}
                         }
                     });
+                    if (hemat && _sMap) window.applyStatusMap(window.appData.peserta, _sMap);
                     if (wanted.includes('hasil')) {
                         const rows = []; let from = 0, okAll = true;
                         for (;;) {
-                            let qh = window.supabaseClient.from('cbt_panesa_data').select('key,value').like('key', 'cbt_hasil_%'); if (own) qh = qh.eq('value->>username', own);
+                            let qh = window.supabaseClient.from('cbt_panesa_data').select('key,value').like('key', 'cbt_hasil_%'); if (own) qh = qh.eq('value->>username', own); if (inc && sejak) qh = qh.gt('value->>waktu', sejak);
                             const r = await qh.order('key').range(from, from + 999);
                             if (r.error || !Array.isArray(r.data)) { okAll = false; break; }
                             rows.push(...r.data); if (r.data.length < 1000) break; from += 1000;
                         }
                         if (okAll) {
-                            const map = new Map(); (window._aggHasil || []).forEach(h => map.set(h.id, h)); rows.forEach(r => { if (r.value && r.value.id) map.set(r.value.id, r.value); });
+                            const map = new Map(); if (inc && sejak) (window.appData.hasil || []).forEach(h => map.set(h.id, h)); (window._aggHasil || []).forEach(h => map.set(h.id, h)); rows.forEach(r => { if (r.value && r.value.id) map.set(r.value.id, r.value); });
                             const pend = window.getPendingHasil(); window.appData.hasil.forEach(h => { if (pend.includes(h.id)) map.set(h.id, h); });
                             const merged = [...map.values()];
                             if (JSON.stringify(merged) !== JSON.stringify(window.appData.hasil)) { window.appData.hasil = merged; changed.push('hasil'); try { localStorage.setItem('cbt_data_hasil', JSON.stringify(merged)); } catch (e) {} }
@@ -525,12 +531,12 @@
                     const sid = cur.data && cur.data.value && cur.data.value.sid;
                     if (cur.data && cur.data.value && String(cur.data.value.status_blokir || '').toUpperCase() === 'BLOKIR') { window.forceBlockedByAdmin(); return; } if (sid && sid !== window.mySid) window.forceLogoutDuplicate();
                 } catch (e) {}
-            }, 15000);
+            }, 45000);
         };
         /* cek sesi sekarang juga (dipanggil saat siswa menjawab / memulai), maksimal sekali per 4 detik */
         window.verifySidNow = async function() {
             if (!window.cloudOn() || !window.mySid || !(window.currentUser && window.currentUser.role === 'siswa')) return;
-            if (Date.now() - (window._lastSidCheck || 0) < 4000) return; window._lastSidCheck = Date.now();
+            if (Date.now() - (window._lastSidCheck || 0) < 15000) return; window._lastSidCheck = Date.now();
             try {
                 const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + window.currentUser.nomor).maybeSingle();
                 const sid = cur.data && cur.data.value && cur.data.value.sid;
@@ -775,8 +781,8 @@
             if (window.globalSettings.useSupabase && window.globalSettings.supabaseUrl && window.globalSettings.supabaseKey) {
                 window.supabaseClient = supabase.createClient(window.globalSettings.supabaseUrl, window.globalSettings.supabaseKey);
                 try {
-                    const r1 = await window.supabaseClient.from('cbt_panesa_data').select('key,value').like('key', 'cbt_data_%'); const r2 = await window.supabaseClient.from('cbt_panesa_data').select('key,value').eq('key', 'cbt_global_settings'); const error = r1.error || r2.error; const data = (r1.data || []).concat(r2.data || []);
-                    if (!error && data && data.length > 0) {
+                    const r1 = await window.supabaseClient.from('cbt_panesa_data').select('key,value').in('key', ['cbt_data_jadwal', 'cbt_data_pengawas']); const r3 = await window.supabaseClient.from('cbt_panesa_data').select('key').like('key', 'cbt_data_%'); window._adaDataServer = !r3.error && (r3.data || []).length > 0; /* hanya nama kunci, tanpa isi: penanda bahwa server sudah berisi data */ const r2 = await window.supabaseClient.from('cbt_panesa_data').select('key,value').eq('key', 'cbt_global_settings'); const error = r1.error || r2.error; const data = (r1.data || []).concat(r2.data || []);
+                    if (!error && data && (data.length > 0 || window._adaDataServer)) {
                         data.forEach(row => {
                             if (row.key === 'cbt_global_settings') {
                                 window.globalSettings = { ...window.globalSettings, ...row.value }; window.migrateKop();
@@ -784,7 +790,7 @@
                                 localStorage.setItem('cbt_global_settings', JSON.stringify(window.globalSettings));
                             } else {
                                 const key = row.key.replace('cbt_data_', '');
-                                window.appData[key] = row.value;
+                                window.appData[key] = row.value; if (key === 'peserta') window._pesertaAt = Date.now();
                                 localStorage.setItem(row.key, JSON.stringify(row.value));
                             }
                         });
@@ -793,6 +799,10 @@
             } else {
                 initMockDataIfEmpty();
             }
+
+            /* data besar tidak diunduh saat aplikasi dibuka; pakai salinan di perangkat dulu, lalu diperbarui saat dibutuhkan (menu admin / login siswa) */
+            ['soal', 'peserta', 'hasil', 'beritaAcara'].forEach(k => { if (!(window.appData[k] || []).length) { try { const st = localStorage.getItem('cbt_data_' + k); if (st) { const v = JSON.parse(st); if (Array.isArray(v)) window.appData[k] = v; } } catch (e) {} } });
+            window.normalisasiMapelData();
 
             if (window.LOGO_PERMANEN) {
                 if (window.LOGO_PERMANEN.kabupaten) window.globalSettings.logoKiri = window.LOGO_PERMANEN.kabupaten;
@@ -1130,8 +1140,29 @@
             const username = document.getElementById('siswa-nomor').value.trim();
             const password = document.getElementById('siswa-password').value.trim();
             window._hasilOwnUser = username; // siswa hanya mengunduh hasil dan status miliknya; soal diunduh saat mulai ujian (per folder)
-            try { await window.pullCloud(['peserta','jadwal','hasil']); } finally { window._hasilOwnUser = null; } // dipasang lagi hanya jika login berhasil
-            const foundPeserta = window.appData.peserta.find(p => p.username === username);
+            let _viaRpc = false;
+            if (window.baCloud() && window._rpcSiswaOk !== false) { // unduh HANYA data siswa ini (fungsi SQL cbt_get_siswa), bukan seluruh daftar peserta
+                try {
+                    const rr = await window.supabaseClient.rpc('cbt_get_siswa', { p_username: username });
+                    if (!rr.error) {
+                        window._rpcSiswaOk = true; _viaRpc = true;
+                        if (!rr.data || typeof rr.data !== 'object') { window._hasilOwnUser = null; showNotification('Username tidak ditemukan di Database!'); return; }
+                        const _arr = window.appData.peserta || (window.appData.peserta = []);
+                        const _ix = _arr.findIndex(x => String(x.username) === String(username));
+                        if (_ix >= 0) _arr[_ix] = Object.assign({}, rr.data); else _arr.push(Object.assign({}, rr.data));
+                        if (!window._pesertaAt) { try { localStorage.setItem('cbt_peserta_parsial', '1'); } catch (e) {} } // daftar di perangkat ini belum lengkap: jangan pernah dikirim balik ke server
+                    } else { window._rpcSiswaOk = false; } // fungsi belum dibuat di Supabase: pakai cara lama
+                } catch (e) { /* jaringan bermasalah: pakai cara lama */ }
+            }
+            const _segar = !!(window.baCloud() && window._pesertaAt && (Date.now() - window._pesertaAt) < 1800000 && (window.appData.peserta || []).length); // daftar peserta baru diunduh saat aplikasi dibuka
+            try { await window.pullCloud(['peserta','jadwal','hasil'], (_viaRpc || _segar) ? { hemat: true } : undefined); } finally { window._hasilOwnUser = null; } // dipasang lagi hanya jika login berhasil
+            let foundPeserta = window.appData.peserta.find(p => p.username === username);
+            const _pwOk = pp => !!pp && (pp.password ? password === pp.password : (password === '123456' || password === username));
+            if (_segar && !_pwOk(foundPeserta)) { // data di perangkat bisa usang (admin baru mengubah): tarik penuh sekali lagi
+                window._hasilOwnUser = username;
+                try { await window.pullCloud(['peserta','jadwal','hasil']); } finally { window._hasilOwnUser = null; }
+                foundPeserta = window.appData.peserta.find(p => p.username === username);
+            }
             if (!foundPeserta) { showNotification('Username tidak ditemukan di Database!'); return; }
             
             const dbPassword = foundPeserta.password;
@@ -1304,8 +1335,9 @@
             if (window.dashboardInterval) clearInterval(window.dashboardInterval);
             window.dashboardInterval = setInterval(() => {
                 if (window.currentRoute !== 'dashboard') { clearInterval(window.dashboardInterval); window.dashboardInterval = null; return; }
-                window.pullCloud(['peserta','jadwal','hasil']).then(changed => { if (changed.length && window.currentRoute === 'dashboard' && !(window.getSelection && String(window.getSelection()).length > 0) && !(document.activeElement && ['dash-tgl', 'dash-sesi'].includes(document.activeElement.id))) window.loadAdminDashboard(); });
-            }, 20000);
+                if (document.hidden) return;
+                window.pullCloud(['peserta','jadwal','hasil'], { inkremental: true, hemat: true }).then(changed => { if (changed.length && window.currentRoute === 'dashboard' && !(window.getSelection && String(window.getSelection()).length > 0) && !(document.activeElement && ['dash-tgl', 'dash-sesi'].includes(document.activeElement.id))) window.loadAdminDashboard(); });
+            }, 60000);
         };
 
         window.loadManajemenSoal = function(filterTingkat = 'semua', force = false, filterMapel = 'semua') {
@@ -1844,8 +1876,9 @@
             if (window.dashboardInterval) clearInterval(window.dashboardInterval);
             window.dashboardInterval = setInterval(() => {
                 if (window.currentNavId !== 'nav-token') { clearInterval(window.dashboardInterval); window.dashboardInterval = null; return; }
+                if (document.hidden) return;
                 window.pullCloud(['jadwal']).then(ch => { if (ch && ch.length && window.currentNavId === 'nav-token') window.loadPengawasToken(); });
-            }, 15000);
+            }, 30000);
         };
         window.toggleStatusJadwal = function(id, cur) { const next = String(cur).toLowerCase() === 'aktif' ? 'Nonaktif' : 'Aktif'; let idx = window.appData.jadwal.findIndex(x => x.id === id); if(idx > -1) { window.appData.jadwal[idx].status = next; window.saveLocalData('jadwal'); window.loadManajemenJadwal(); } };
         window.hapusJadwal = function(id) { window.showPasswordConfirm("Hapus jadwal?", () => { window.appData.jadwal = window.appData.jadwal.filter(x => x.id !== id); window.saveLocalData('jadwal'); window.loadManajemenJadwal(); }); };
@@ -3428,7 +3461,7 @@
                             <div><label class="block text-[11px] font-bold text-slate-400 mb-1 tracking-wider uppercase">Mapel</label><select id="ba-mapel" onchange="window.updateRuangBA()" class="w-full p-2.5 glass-input rounded-xl text-[11px] bg-slate-900">${window.listMapel.map(m=>`<option value="${m}">${m}</option>`).join('')}</select></div>
                         </div>
                         <div><label class="block text-[11px] font-bold text-slate-400 mb-1 tracking-wider uppercase">Ruang</label><select id="ba-ruang" required onchange="window.onBARuangChange()" class="w-full p-2.5 glass-input rounded-xl text-[11px] bg-slate-900 font-bold"></select></div>
-                        <div id="ba-kunci-info" class="hidden -mt-2 text-[9px] text-slate-500 font-medium"><i class="fa-solid fa-lock mr-1"></i>Mapel dan ruang terisi otomatis sesuai data pengawas dan jadwal hari ini. <button type="button" onclick="window.bukaKunciBA()" class="text-indigo-400 underline font-bold">Ubah manual</button></div>
+                        <div id="ba-kunci-info" class="hidden -mt-2 text-[9px] text-slate-500 font-medium"><i class="fa-solid fa-lock mr-1"></i>Mapel terkunci sesuai jadwal aktif hari ini.</div>
                         
                         <div class="grid grid-cols-4 gap-3 border-t border-slate-800 pt-4 mt-2">
                             <div><label class="block text-[10px] font-bold text-emerald-400 mb-1 tracking-wider uppercase text-center">Hadir</label><input type="number" id="ba-hadir" min="0" required class="w-full p-2.5 glass-input rounded-xl text-[12px] font-bold text-center"></div>
@@ -3512,16 +3545,17 @@
             const pg = (window.appData.pengawas || []).find(x => String(x.nama || '').trim().toLowerCase() === n);
             return (pg && pg.ruang) || u.ruang || '';
         };
-        window.kunciBA = function(on) {
+        window.kunciBA = function(on, tanpaJadwal) {
             const rLock = !!window.ruangDikunci();
-            ['ba-mapel', 'ba-ruang'].forEach(id => { const el = document.getElementById(id); if (el) { const d = (id === 'ba-ruang') ? (on || rLock) : on; el.disabled = d; el.classList.toggle('opacity-70', d); el.classList.toggle('cursor-not-allowed', d); } });
+            ['ba-mapel', 'ba-ruang'].forEach(id => { const el = document.getElementById(id); if (el) { const d = (id === 'ba-ruang') ? rLock : !!on; el.disabled = d; el.classList.toggle('opacity-70', d); el.classList.toggle('cursor-not-allowed', d); } });
             const info = document.getElementById('ba-kunci-info');
             if (info) {
-                const ik = '<i class="fa-solid fa-lock mr-1"></i>';
-                if (on && rLock) info.innerHTML = ik + 'Ruang dikunci sesuai pengaturan admin; mapel terisi otomatis sesuai jadwal hari ini. <button type="button" onclick="window.bukaKunciBA()" class="text-indigo-400 underline font-bold">Ubah mapel</button>';
-                else if (on) info.innerHTML = ik + 'Mapel dan ruang terisi otomatis sesuai data pengawas dan jadwal hari ini. <button type="button" onclick="window.bukaKunciBA()" class="text-indigo-400 underline font-bold">Ubah manual</button>';
-                else if (rLock) info.innerHTML = ik + 'Ruang dikunci sesuai pengaturan admin.';
-                info.classList.toggle('hidden', !(on || rLock));
+                let t = '';
+                if (on) t = 'Mapel terkunci sesuai jadwal aktif hari ini.' + (rLock ? ' Ruang dikunci sesuai pengaturan admin.' : '');
+                else if (rLock) t = 'Ruang dikunci sesuai pengaturan admin.';
+                else if (tanpaJadwal) t = 'Tidak ada jadwal aktif untuk ruang ini hari ini, mapel dapat dipilih manual.';
+                info.innerHTML = t ? ((on || rLock) ? '<i class="fa-solid fa-lock mr-1"></i>' : '') + t : '';
+                info.classList.toggle('hidden', !t);
             }
         };
         window.bukaKunciBA = function() { window._baManual = true; window.kunciBA(false); };
@@ -3536,7 +3570,7 @@
             if (ok) sel.value = m;
             const tgl = (document.getElementById('ba-tanggal') || {}).value;
             const sudah = ok && (window.appData.beritaAcara || []).some(b => b.ruang === r && b.mapel === sel.value && b.tanggal === tgl);
-            window.kunciBA(!window._baManual && ok && !sudah);
+            window.kunciBA(ok, !ok);
         };
         window.onBARuangChange = function() {
             window.autoIsiBA(document.getElementById('ba-ruang').value);
@@ -3615,11 +3649,14 @@
             const tanggal = document.getElementById('ba-tanggal').value;
             const ruang = document.getElementById('ba-ruang').value;
             { const rs = document.getElementById('ba-ruang'); const op = rs && rs.options[rs.selectedIndex]; if (op && op.disabled) { window.showNotification('Berita Acara untuk ruang dan mapel ini sudah dikirim.'); return; } }
+            { const _mo = window.mapelOtomatis(ruang); if (_mo && mapel !== _mo) { window.showNotification('Mapel Berita Acara harus sesuai jadwal aktif hari ini (' + _mo + ').'); window.updateRuangBA(); return; } }
             /* Berita Acara hanya dapat dikirim 1x per pengawas untuk setiap mapel pada tanggal yang sama (juga 1x per ruang + mapel). Data terbaru ditarik dari server dulu agar tidak lolos karena data lokal usang. */
             window._baSending = true;
-            try { if (window.baCloud()) await window.pullBeritaAcara(); } catch (err) {}
+            let _baServer = [];
+            try { if (window.baCloud()) { const rr = await window.supabaseClient.from('cbt_panesa_data').select('ruang:value->>ruang,pengawas:value->>pengawas').like('key', 'cbt_ba_%').eq('value->>tanggal', tanggal).eq('value->>mapel', mapel); if (!rr.error && Array.isArray(rr.data)) _baServer = rr.data; } } catch (err) {}
             { const nmP = String((window.currentUser || {}).nama || '').trim().toLowerCase();
-              const sudahP = (window.appData.beritaAcara || []).some(b => b.tanggal === tanggal && b.mapel === mapel && (b.ruang === ruang || (nmP && String(b.pengawas || '').trim().toLowerCase() === nmP)));
+              const _cocokBA = b => b.ruang === ruang || (nmP && String(b.pengawas || '').trim().toLowerCase() === nmP);
+              const sudahP = (window.appData.beritaAcara || []).some(b => b.tanggal === tanggal && b.mapel === mapel && _cocokBA(b)) || _baServer.some(_cocokBA);
               if (sudahP) { window._baSending = false; window.showNotification('Berita Acara untuk mapel ini sudah dikirim. Berita Acara hanya dapat dikirim 1x dan tidak dapat dikirim ulang.'); window.updateRuangBA(); return; } }
             const hadir = document.getElementById('ba-hadir').value;
             const sakit = document.getElementById('ba-sakit').value;
@@ -4463,7 +4500,7 @@
         };
         window.blokirSiswa = function(username) {
             const p = window.appData.peserta.find(x => String(x.username) === String(username)); if (!p) return;
-            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 15 detik).`, async () => {
+            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 45 detik).`, async () => {
                 const alasan = (prompt('Alasan blokir (opsional, misalnya: ribut / mencontek):', '') || '').trim();
                 await window.saveSiswaStatus(p.username, { status_blokir: 'BLOKIR', alasan_blokir: alasan || 'Diblokir oleh admin' });
                 window.showNotification(`${p.nama} diblokir.`);
