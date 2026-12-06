@@ -1187,7 +1187,13 @@
             if (foundPeserta.sudah_login) { showNotification(PESAN_SUDAH); return; }
 
             const hasResume = !!localStorage.getItem('cbt_exam_state_' + username);
-            if (!hasResume) { const pesanShift = window.cekShiftLogin(foundPeserta.ruang); if (pesanShift) { showNotification(pesanShift); return; } } // kunci login sesuai shift (siswa yang melanjutkan ujian dikecualikan)
+            let _lanjutan = hasResume; // melanjutkan ujian yang masih berlaku (belum lewat 15 menit dari batas waktunya) dikecualikan dari kunci shift dan jadwal
+            if (hasResume) { try { const _st = JSON.parse(localStorage.getItem('cbt_exam_state_' + username) || 'null'); if (!_st || !_st.endTime || Date.now() > _st.endTime + 15 * 60 * 1000) _lanjutan = false; } catch (e) { _lanjutan = false; } }
+            if (!_lanjutan) {
+                const pesanShift = window.cekShiftLogin(foundPeserta.ruang); if (pesanShift) { showNotification(pesanShift); return; } // kunci login sesuai shift
+                const _jadwalAktif = (window.appData.jadwal || []).filter(j => String(j.tingkat) === String(foundPeserta.tingkat) && String(j.status).toLowerCase() === 'aktif' && j.tanggal === window.isoHariIni());
+                if (!_jadwalAktif.length) { showNotification('Belum ada jadwal ujian aktif untuk kelas Anda hari ini, sehingga Anda belum dapat login.'); return; } // tanpa jadwal aktif tidak boleh login
+            }
             if (foundPeserta.status_login === 'AKTIF' && !hasResume) {
                 showNotification('Akun sedang AKTIF di perangkat lain! Lapor Pengawas untuk mereset akun Anda.');
                 return;
@@ -3001,7 +3007,8 @@
         };
         window.dnHeaderHtml = function(ruang, o) {
             const E = window.escHtml, gs = window.globalSettings || {}, n = (window.appData.peserta || []).filter(p => p.ruang === ruang).length, shift = window.shiftRingkas(ruang); /* sama dengan yang tercetak di Kartu Peserta */
-            return '<div class="hd"><img src="' + (gs.logoUrl || '') + '"><div class="hd-t"><div class="t1">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="t2">' + E(o.judul) + '</div><div class="t3">' + E(gs.namaSekolah || '') + '</div>' + (gs.tahunPelajaran ? '<div class="t3">TAHUN AJARAN ' + E(gs.tahunPelajaran) + '</div>' : '') + '</div><div class="sp"></div></div><div class="inf"><table><tr><td class="l">Ruang</td><td class="k">:</td><td><b>' + E(ruang) + '</b></td></tr><tr><td class="l">Jumlah Peserta</td><td class="k">:</td><td><b>' + n + ' siswa</b></td></tr>' + (shift ? '<tr><td class="l">Shift</td><td class="k">:</td><td>' + E(shift) + '</td></tr>' : '') + '</table></div>';
+            const lgKab = gs.logoKiri || gs.logoKab || '', lgSek = gs.logoUrl || '', imgL = u => u ? '<img src="' + u + '">' : '<div class="sp"></div>'; /* kiri: logo kabupaten, kanan: logo sekolah */
+            return '<div class="hd">' + imgL(lgKab) + '<div class="hd-t"><div class="t1">DENAH TEMPAT DUDUK PESERTA UJIAN</div><div class="t2">' + E(o.judul) + '</div><div class="t3">' + E(gs.namaSekolah || '') + '</div>' + (gs.tahunPelajaran ? '<div class="t3">TAHUN AJARAN ' + E(gs.tahunPelajaran) + '</div>' : '') + '</div>' + imgL(lgSek) + '</div><div class="inf"><table><tr><td class="l">Ruang</td><td class="k">:</td><td><b>' + E(ruang) + '</b></td></tr><tr><td class="l">Jumlah Peserta</td><td class="k">:</td><td><b>' + n + ' siswa</b></td></tr>' + (shift ? '<tr><td class="l">Shift</td><td class="k">:</td><td>' + E(shift) + '</td></tr>' : '') + '</table></div>';
         };
         window.dnKopHtml = function() { return ''; }; /* kop sekarang menyatu dengan header denah */
         window.dnPreview = function() {
