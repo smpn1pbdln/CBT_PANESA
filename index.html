@@ -2647,13 +2647,14 @@
             let subtitle = `<table style="border:none; margin-bottom:10px; font-size:12px; font-weight:normal; width:100%; line-height:1;">
                 <tr><td style="border:none; padding:1px 2px; width:15%;">Mata Pelajaran</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px;">${mp}</td><td style="border:none; padding:1px 2px; width:15%; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px; width:20%;">${jam}</td></tr>
                 <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">&nbsp;</td></tr>
+                ${(() => { const teks = window.shiftSemuaRuangTeks(tglKey); return teks ? '<tr><td style="border:none; padding:1px 2px;">Shift</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">' + teks + '</td></tr>' : ''; })()}
             </table>`;
-            let thead = `<tr><th width="5%">No</th><th width="26%">Nama Pengawas</th><th width="17%">NIP</th><th width="11%">Ruang</th><th width="8%">Shift</th><th colspan="2" width="23%">Tanda Tangan</th><th width="10%">Ket.</th></tr>`;
+            let thead = `<tr><th width="4%">No</th><th width="20%">Nama Pengawas</th><th width="26%">NIP</th><th width="10%">Ruang</th><th width="8%">Shift</th><th colspan="2" width="22%">Tanda Tangan</th><th width="10%">Ket.</th></tr>`;
             let tbody = '';
             list.forEach((p, i) => {
                 let ttdKiri = i % 2 === 0 ? `${i+1}. ....................` : ``;
                 let ttdKanan = i % 2 !== 0 ? `${i+1}. ....................` : ``;
-                tbody += `<tr><td class="text-center">${i+1}</td><td>${p.nama}</td><td class="text-center">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td class="text-center">${(window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama || '-'}</td><td width="11%">${ttdKiri}</td><td width="11%">${ttdKanan}</td><td></td></tr>`;
+                tbody += `<tr><td class="text-center">${i+1}</td><td>${p.nama}</td><td class="text-center" style="white-space:nowrap;">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td class="text-center">${(window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama || '-'}</td><td width="11%">${ttdKiri}</td><td width="11%">${ttdKanan}</td><td></td></tr>`;
             });
             window.cetakDaftarHadirTemplate("DAFTAR HADIR PENGAWAS UJIAN", subtitle, thead, tbody, tgl.split(', ')[1] || tgl);
         };
@@ -3630,14 +3631,14 @@
         };
         window.kunciBA = function(on, tanpaJadwal) {
             const rLock = !!window.ruangDikunci();
-            ['ba-mapel', 'ba-ruang'].forEach(id => { const el = document.getElementById(id); if (el) { const d = (id === 'ba-ruang') ? rLock : !!on; el.disabled = d; el.classList.toggle('opacity-70', d); el.classList.toggle('cursor-not-allowed', d); } });
+            ['ba-mapel', 'ba-ruang'].forEach(id => { const el = document.getElementById(id); if (el) { const d = (id === 'ba-ruang') ? rLock : (!!on || !!tanpaJadwal); el.disabled = d; el.classList.toggle('opacity-70', d); el.classList.toggle('cursor-not-allowed', d); } });
             const info = document.getElementById('ba-kunci-info');
             if (info) {
                 let t = '';
                 if (on) t = 'Mapel terkunci sesuai jadwal aktif hari ini.' + (rLock ? ' Ruang dikunci sesuai pengaturan admin.' : '');
                 else if (rLock) t = 'Ruang dikunci sesuai pengaturan admin.';
-                else if (tanpaJadwal) t = 'Tidak ada jadwal aktif untuk ruang ini hari ini, mapel dapat dipilih manual.';
-                info.innerHTML = t ? ((on || rLock) ? '<i class="fa-solid fa-lock mr-1"></i>' : '') + t : '';
+                else if (tanpaJadwal) t = 'Tidak ada jadwal aktif untuk ruang ini hari ini, sehingga mapel terkunci dan Berita Acara belum dapat dikirim. Hubungi admin untuk mengaktifkan jadwal.';
+                info.innerHTML = t ? ((on || rLock || tanpaJadwal) ? '<i class="fa-solid fa-lock mr-1"></i>' : '') + t : '';
                 info.classList.toggle('hidden', !t);
             }
         };
@@ -3649,8 +3650,9 @@
         window.autoIsiBA = function(ruang) {
             const r = ruang || window.ruangPengawas(); if (!r) { window.kunciBA(false); return; }
             const m = window.mapelOtomatis(r), sel = document.getElementById('ba-mapel');
-            const ok = !!(m && sel && Array.from(sel.options).some(o => o.value === m));
-            if (ok) sel.value = m;
+            if (m && sel && !Array.from(sel.options).some(o => o.value === m)) { const op = document.createElement('option'); op.value = m; op.textContent = m; sel.appendChild(op); } // mapel jadwal selalu tersedia di pilihan
+            const ok = !!(m && sel);
+            if (ok) sel.value = m; else if (sel) sel.selectedIndex = -1;
             const tgl = (document.getElementById('ba-tanggal') || {}).value;
             const sudah = ok && (window.appData.beritaAcara || []).some(b => b.ruang === r && b.mapel === sel.value && b.tanggal === tgl);
             window.kunciBA(ok, !ok);
@@ -3732,7 +3734,7 @@
             const tanggal = document.getElementById('ba-tanggal').value;
             const ruang = document.getElementById('ba-ruang').value;
             { const rs = document.getElementById('ba-ruang'); const op = rs && rs.options[rs.selectedIndex]; if (op && op.disabled) { window.showNotification('Berita Acara untuk ruang dan mapel ini sudah dikirim.'); return; } }
-            { const _mo = window.mapelOtomatis(ruang); if (_mo && mapel !== _mo) { window.showNotification('Mapel Berita Acara harus sesuai jadwal aktif hari ini (' + _mo + ').'); window.updateRuangBA(); return; } }
+            { const _mo = window.mapelOtomatis(ruang); if (!_mo) { window.showNotification('Tidak ada jadwal aktif untuk ruang ini hari ini. Berita Acara belum dapat dikirim, hubungi admin.'); return; } if (mapel !== _mo) { window.showNotification('Mapel Berita Acara harus sesuai jadwal aktif hari ini (' + _mo + ').'); window.updateRuangBA(); return; } }
             /* Berita Acara hanya dapat dikirim 1x per pengawas untuk setiap mapel pada tanggal yang sama (juga 1x per ruang + mapel). Data terbaru ditarik dari server dulu agar tidak lolos karena data lokal usang. */
             window._baSending = true;
             let _baServer = [];
