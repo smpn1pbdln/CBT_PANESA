@@ -161,9 +161,17 @@
         /* Simpan data: lokal + server. Kegagalan simpan ke server TIDAK lagi diam-diam: pengguna diberi tahu, data ditandai "kotor"
            dan tidak ditimpa data lama dari server sampai berhasil terkirim (dicoba ulang otomatis). */
         window.isDirtyKey = function(k) { try { return !!(window._dirtyKeys && window._dirtyKeys[k]) || localStorage.getItem('cbt_dirty_' + k) === '1'; } catch (e) { return false; } };
+        window.pesertaParsial = function() { try { return localStorage.getItem('cbt_peserta_parsial') === '1'; } catch (e) { return false; } }; /* perangkat ini hanya memegang sebagian daftar peserta (mis. setelah login siswa) */
+        window.mockBlok = function() { try { return localStorage.getItem('cbt_mock_blok') === '1'; } catch (e) { return false; } };
+        window.pesertaDummy = function() { const a = window.appData.peserta || []; return a.length === 1 && String(a[0].nama || '') === 'Siswa Dummy'; };
         window.pushKeyToCloud = async function(key, silent) {
             let msg = '';
-            if (key === 'peserta') { let parsial = false; try { parsial = localStorage.getItem('cbt_peserta_parsial') === '1'; } catch (e) {} if (parsial) { if (!silent && window.showNotification) window.showNotification('Data peserta di perangkat ini belum lengkap sehingga tidak dikirim ke server. Muat ulang halaman lalu ulangi.'); return true; } }
+            if (['peserta', 'pengawas', 'soal', 'jadwal'].includes(key) && (window.mockBlok() || (key === 'peserta' && window.pesertaDummy()))) { /* data contoh / server belum berhasil dibaca: tidak boleh menimpa data asli di server */
+                if (window._dirtyKeys) delete window._dirtyKeys[key]; try { localStorage.removeItem('cbt_dirty_' + key); } catch (e) {}
+                if (!silent && window.showNotification) window.showNotification('Perubahan TIDAK dikirim: perangkat ini belum berhasil memuat data asli dari server. Muat ulang halaman setelah koneksi pulih.');
+                return true;
+            }
+            if (key === 'peserta' && window.pesertaParsial()) { if (window._dirtyKeys) delete window._dirtyKeys.peserta; try { localStorage.removeItem('cbt_dirty_peserta'); } catch (e) {} if (!silent && window.showNotification) window.showNotification('Data peserta di perangkat ini belum lengkap sehingga tidak dikirim ke server. Muat ulang halaman lalu ulangi.'); return true; }
             try {
                 let error = null;
                 if (key === 'soal') { try { await window.pushSoalChunks(); } catch (er) { error = er; } }
@@ -398,8 +406,8 @@
                         if (k === 'hasil') { window._aggHasil = Array.isArray(row.value) ? row.value : []; return; }
                         if (k === 'beritaAcara') return;
                         if (!wanted.includes(k) || !Array.isArray(row.value)) return;
-                        if (window.isDirtyKey(k)) return; // perubahan lokal belum terkirim ke server: jangan ditimpa
-                        if (k === 'peserta') { window._pesertaAt = Date.now(); try { localStorage.removeItem('cbt_peserta_parsial'); } catch (e) {} }
+                        if (window.isDirtyKey(k) && !(k === 'peserta' && window.pesertaParsial())) return; // perubahan lokal belum terkirim ke server: jangan ditimpa (kecuali daftar peserta yang hanya sebagian)
+                        if (k === 'peserta') { window._pesertaAt = Date.now(); try { localStorage.removeItem('cbt_peserta_parsial'); localStorage.removeItem('cbt_dirty_peserta'); localStorage.removeItem('cbt_mock_blok'); } catch (e) {} if (window._dirtyKeys) delete window._dirtyKeys.peserta; }
                         if (k === 'peserta' && _sMap) window.applyStatusMap(row.value, _sMap);
                         if (JSON.stringify(window.appData[k]) !== JSON.stringify(row.value)) {
                             window.appData[k] = row.value; changed.push(k);
@@ -795,14 +803,15 @@
                                 localStorage.setItem(row.key, JSON.stringify(row.value));
                             }
                         });
-                    } else { if (error) { console.error(error); window.cloudWarn = 'Gagal terhubung ke server (' + error.message + '). Memakai data lokal perangkat ini!'; } initMockDataIfEmpty(); }
-                } catch(err) { console.error("Gagal tarik data dari Supabase", err); window.cloudWarn = 'Tidak bisa menghubungi server Supabase. Memakai data lokal perangkat ini!'; initMockDataIfEmpty(); }
+                        if (window.mockBlok() && window._adaDataServer) { ['peserta', 'pengawas', 'soal', 'jadwal'].forEach(k => { try { localStorage.removeItem('cbt_data_' + k); } catch (e) {} }); try { localStorage.removeItem('cbt_mock_blok'); } catch (e) {} } /* buang data contoh sisa kegagalan sebelumnya */
+                    } else { if (error) { console.error(error); window.cloudWarn = 'Gagal terhubung ke server (' + error.message + '). Memakai data lokal perangkat ini!'; } initMockDataIfEmpty(!!error || window._adaDataServer !== false); }
+                } catch(err) { console.error("Gagal tarik data dari Supabase", err); window.cloudWarn = 'Tidak bisa menghubungi server Supabase. Memakai data lokal perangkat ini!'; initMockDataIfEmpty(true); }
             } else {
                 initMockDataIfEmpty();
             }
 
             /* data besar tidak diunduh saat aplikasi dibuka; pakai salinan di perangkat dulu, lalu diperbarui saat dibutuhkan (menu admin / login siswa) */
-            ['soal', 'peserta', 'hasil', 'beritaAcara'].forEach(k => { if (!(window.appData[k] || []).length) { try { const st = localStorage.getItem('cbt_data_' + k); if (st) { const v = JSON.parse(st); if (Array.isArray(v)) window.appData[k] = v; } } catch (e) {} } });
+            ['soal', 'peserta', 'hasil', 'beritaAcara'].forEach(k => { if (!(k === 'peserta' && window.pesertaParsial()) && !(window.appData[k] || []).length) { try { const st = localStorage.getItem('cbt_data_' + k); if (st) { const v = JSON.parse(st); if (Array.isArray(v) && !(k === 'peserta' && v.length === 1 && String(v[0].nama || '') === 'Siswa Dummy')) window.appData[k] = v; } } catch (e) {} } });
             window.normalisasiMapelData();
 
             if (window.LOGO_PERMANEN) {
@@ -889,7 +898,7 @@
             nav.innerHTML = html;
         }
 
-        function initMockDataIfEmpty() {
+        function initMockDataIfEmpty(blokPush) {
             let hasData = false;
             ['soal', 'peserta', 'jadwal', 'hasil', 'beritaAcara', 'pengawas'].forEach(key => {
                 const stored = localStorage.getItem('cbt_data_' + key);
@@ -901,7 +910,8 @@
                 window.appData.pengawas = [{ id: window.generateId(), nama: "Budi Santoso", nip: "19800101", ruang: "Ruang 01", password: "123" }];
                 window.appData.soal = [{ id: window.generateId(), jenis: "PG", tingkat: "7", mapel: "Bahasa Indonesia", pertanyaan: "Contoh Pertanyaan?", pilihan_a: "A", pilihan_b: "B", pilihan_c: "C", pilihan_d: "D", kunci: "A", skor: 10 }];
                 window.appData.jadwal = [{ id: window.generateId(), tingkat: "7", mapel: "Bahasa Indonesia", durasi: 90, status: "Aktif", hari: "Senin", tanggal: new Date().toISOString().split('T')[0], token: "ABCD12" }];
-                window.saveLocalData('peserta'); window.saveLocalData('pengawas'); window.saveLocalData('soal'); window.saveLocalData('jadwal');
+                ['peserta', 'pengawas', 'soal', 'jadwal'].forEach(k => { try { localStorage.setItem('cbt_data_' + k, JSON.stringify(window.appData[k])); } catch (e) {} }); /* hanya disimpan di perangkat ini, tidak dikirim ke server */
+                if (blokPush) { try { localStorage.setItem('cbt_mock_blok', '1'); } catch (e) {} } /* server gagal dibaca: perangkat ini dilarang mengirim data ke server sampai berhasil memuat data asli */
             }
         }
 
@@ -1100,7 +1110,7 @@
             const run = () => { if (window.adminActionMap[navId]) window.adminActionMap[navId](); window.updateActiveNav(navId); };
             run(); // tampil langsung dari data lokal (tidak menunggu server)
             if (navId === 'nav-supabase') return;
-            if (Date.now() - (window.lastPullAt || 0) < 8000) return;
+            if (!window.pesertaParsial() && Date.now() - (window.lastPullAt || 0) < 8000) return;
             window.pullCloud(window.kunciTarikMenu(navId)).then(changed => {
                 // render ulang hanya jika ada data baru, masih di menu yang sama, dan admin tidak sedang mengisi form/dialog
                 const modalOpen = ['confirm-modal','app-modal'].some(id => { const m = document.getElementById(id); return m && !m.classList.contains('hidden') && m.innerHTML.trim() !== ''; });
@@ -2608,8 +2618,19 @@
 
         window.cetakDaftarHadirPengawas = function() {
             const tgl = window.dhTanggal || window.dhDefaultTanggal();
-            let list = (window.appData.pengawas || []).filter(p => p.aktif !== false);
-            if (list.length === 0) return window.showNotification("Data pengawas kosong.");
+            const norm = s => String(s || '').trim().toLowerCase();
+            const tglKey = window.parseTglIndo(tgl), mapelPilih = window.dhMapel || '';
+            const baHari = (window.appData.beritaAcara || []).filter(b => tglKey && window.parseTglIndo(b.tanggal) === tglKey && (!mapelPilih || String(b.mapel) === String(mapelPilih)));
+            let list;
+            if (baHari.length) { // sinkron dengan Berita Acara (sumber yang sama dengan Rekap Mengawas): hanya pengawas yang benar-benar mengawas pada tanggal/mapel ini, ruang sesuai Berita Acara
+                const dataPg = new Map((window.appData.pengawas || []).map(p => [norm(p.nama), p]));
+                const seen = new Set(); list = [];
+                baHari.forEach(b => { const k = norm(b.pengawas) + '|' + norm(b.ruang); if (!norm(b.pengawas) || seen.has(k)) return; seen.add(k); const pg = dataPg.get(norm(b.pengawas)) || {}; list.push({ nama: pg.nama || b.pengawas, nip: pg.nip || '-', ruang: b.ruang || pg.ruang || '' }); });
+            } else { // belum ada Berita Acara untuk tanggal/mapel itu: semua pengawas aktif
+                list = (window.appData.pengawas || []).filter(p => p.aktif !== false);
+                if (list.length === 0) return window.showNotification("Data pengawas kosong.");
+                window.showNotification('Belum ada Berita Acara untuk tanggal dan mapel ini, jadi yang dicetak semua pengawas aktif.');
+            }
             // urut berdasarkan ruang (Ruang 01 sampai Ruang 30); pengawas tanpa ruang di bagian akhir, lalu nama
             list.sort((a, b) => String(a.ruang || '\uffff').localeCompare(String(b.ruang || '\uffff'), 'id', { numeric: true }) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
             
