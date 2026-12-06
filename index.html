@@ -509,12 +509,13 @@
                     if (v && v.status_login === 'AKTIF' && v.sid && v.sid !== mine && !(hasResume && !mine)) return false;
                 } catch (e) {}
             }
-            await window.saveSiswaStatus(username, { status_login: 'AKTIF', sid, sudah_login: true });
+            const _tersimpan = await window.saveSiswaStatus(username, { status_login: 'AKTIF', sid, sudah_login: true });
+            if (cloud && _tersimpan === false) { window._claimReason = 'gagal'; return false; } // server tidak menerima penyimpanan: bukan karena perangkat lain
             let ok = true;
             if (cloud) {
                 for (let i = 0; i < 1 && ok; i++) { // baca ulang sekali (pengawas sesi tiap 15 dtk tetap menutup login ganda)
                     await new Promise(r => setTimeout(r, 500));
-                    try { const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + username).maybeSingle(); ok = !!(cur.data && cur.data.value && cur.data.value.sid === sid); } catch (e) { ok = true; }
+                    try { const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + username).maybeSingle(); if (cur.error || !cur.data || !cur.data.value) ok = true; /* tidak bisa diverifikasi: jangan salah menolak; pemantau sesi tetap menutup login ganda */ else ok = cur.data.value.sid === sid; } catch (e) { ok = true; }
                 }
             }
             if (ok) { window.mySid = sid; try { localStorage.setItem('cbt_sid_' + username, sid); } catch (e) {} window.startSessionWatch(); }
@@ -1170,7 +1171,8 @@
                         if (!rr.data || typeof rr.data !== 'object') { window._hasilOwnUser = null; showNotification('Username tidak ditemukan di Database!'); return; }
                         const _arr = window.appData.peserta || (window.appData.peserta = []);
                         const _ix = _arr.findIndex(x => String(x.username) === String(username));
-                        if (_ix >= 0) _arr[_ix] = Object.assign({}, rr.data); else _arr.push(Object.assign({}, rr.data));
+                        const _rec = Object.assign({}, rr.data); (window.STATUS_FIELDS || []).forEach(f => { delete _rec[f]; }); /* status login/blokir lama yang terbawa di daftar peserta sudah usang; status asli diambil dari baris status siswa */
+                        if (_ix >= 0) _arr[_ix] = _rec; else _arr.push(_rec);
                         if (!window._pesertaAt) { try { localStorage.setItem('cbt_peserta_parsial', '1'); } catch (e) {} } // daftar di perangkat ini belum lengkap: jangan pernah dikirim balik ke server
                     } else { window._rpcSiswaOk = false; } // fungsi belum dibuat di Supabase: pakai cara lama
                 } catch (e) { /* jaringan bermasalah: pakai cara lama */ }
@@ -1211,7 +1213,7 @@
             
             const sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
             const claimed = await window.claimLogin(username, sid, hasResume);
-            if (!claimed) { showNotification(window._claimReason === 'used' ? PESAN_SUDAH : 'Akun sedang AKTIF di perangkat lain! Lapor Pengawas untuk mereset akun Anda.'); return; }
+            if (!claimed) { showNotification(window._claimReason === 'used' ? PESAN_SUDAH : (window._claimReason === 'gagal' ? 'Gagal menyimpan status login ke server. Periksa koneksi internet lalu coba lagi.' : 'Akun sedang AKTIF di perangkat lain! Lapor Pengawas untuk mereset akun Anda.')); return; }
 
             window.currentUser = { nomor: username, nama: foundPeserta.nama, tingkat: foundPeserta.tingkat, kelas: foundPeserta.kelas, ruang: foundPeserta.ruang || '', role: 'siswa' }; window._hasilOwnUser = username;
             sessionStorage.setItem('cbt_session', JSON.stringify(window.currentUser));
