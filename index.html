@@ -2759,10 +2759,11 @@
                 tabContent = `
                     <div class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-2xl space-y-4 mt-4">
                         <div class="grid grid-cols-1 gap-4">
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div><label class="${lb}">Pilih Ruang Ujian</label><select id="lm-ruang" class="${sl}">${ruangOptsM}</select></div>
                                 <div><label class="${lb}">Jenis Label / Stiker</label><select id="lm-preset" onchange="window.lmPreset()" class="${sl}"><option value="meja" ${lmv('preset', 'meja') === 'meja' ? 'selected' : ''}>Label Meja (bawaan)</option><option value="undangan103" ${lmv('preset', 'meja') === 'undangan103' ? 'selected' : ''}>Label Undangan ukuran 103</option></select></div>
                                 <div><label class="${lb}">Mulai dari Label ke-</label><input type="number" id="lm-mulai" min="1" max="60" value="1" class="${sl}"></div>
+                                <div class="md:col-span-2"><label class="${lb}">Susunan Label (sama dengan denah tempat duduk)</label><select id="lm-susun" class="${sl}"><option value="selang" ${lmv('susun', 'selang') === 'selang' ? 'selected' : ''}>Selang-seling tingkat per kolom (kelas 8 | kelas 9 | kelas 8 ...), sisa dilanjutkan berurutan</option><option value="biasa" ${lmv('susun', 'selang') === 'biasa' ? 'selected' : ''}>Biasa (urut ruang, kelas, nama)</option></select></div>
                             </div>
                         </div>
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -2797,7 +2798,8 @@
                             <div><label class="${lbD}">Jumlah Kolom (kursi per baris, disarankan 4-5)</label><input type="number" id="dn-kolom" min="1" max="12" value="${dv('kolom', 4)}" oninput="window.dnPreview()" class="${slD}"></div>
                             <div><label class="${lbD}">Pola Penomoran</label><select id="dn-pola" onchange="window.dnPreview()" class="${slD}"><option value="ular-kanan" ${sel('pola', 'ular-kanan', 'ular-kanan')}>Ular, baris 1 dari kanan (6 5 4 3 2 1 / 7 8 9 ...)</option><option value="ular-kiri" ${sel('pola', 'ular-kanan', 'ular-kiri')}>Ular, baris 1 dari kiri (1 2 3 4 5 6 / 12 11 10 ...)</option><option value="lurus" ${sel('pola', 'ular-kanan', 'lurus')}>Lurus, setiap baris dari kiri</option></select></div>
                             <div><label class="${lbD}">Urutan Peserta</label><select id="dn-urut" onchange="window.dnPreview()" class="${slD}"><option value="kartu" ${sel('urut', 'kartu', 'kartu')}>Sesuai Kartu Peserta (urutan data siswa)</option><option value="nama" ${sel('urut', 'kartu', 'nama')}>Nama A-Z</option><option value="kelas" ${sel('urut', 'kartu', 'kelas')}>Kelas, lalu Nama</option><option value="username" ${sel('urut', 'kartu', 'username')}>Username</option></select></div>
-                            <div class="md:col-span-2"><label class="${lbD}">Susunan Kursi</label><select id="dn-susun" onchange="window.dnPreview()" class="${slD}"><option value="selang" ${sel('susun', 'selang', 'selang')}>Selang-seling tingkat per kolom (kelas 8 | kelas 9 | kelas 8 | kelas 9 ...), sisa kursi kosong dilanjutkan berurutan</option><option value="biasa" ${sel('susun', 'selang', 'biasa')}>Biasa (berurutan sesuai Urutan Peserta)</option></select></div>
+                            <div class="md:col-span-2"><label class="${lbD}">Susunan Kursi</label><select id="dn-susun" onchange="window.dnPreview()" class="${slD}"><option value="selang" ${sel('susun', 'selang', 'selang')}>Selang-seling per kolom: ruang awal per tingkat (8 | 9 | 8 ...), ruang tertentu ke atas per kelas (7A | 7F | 7A ...); sisa dilanjutkan berurutan</option><option value="biasa" ${sel('susun', 'selang', 'biasa')}>Biasa (berurutan sesuai Urutan Peserta)</option></select></div>
+                            <div><label class="${lbD}">Selang-seling per KELAS (7A | 7F | 7A ...) mulai ruang ke-</label><input type="number" id="dn-kelasmulai" min="1" max="200" value="${dv('kelasMulai', 20)}" onchange="window.dnPreview()" class="${slD}"></div>
                             <div class="md:col-span-2"><label class="${lbD}">Judul Kegiatan</label><input type="text" id="dn-judul" value="${window.escHtml(dv('judul', 'SUMATIF AKHIR SEMESTER (SAS) GANJIL'))}" oninput="window.dnPreview()" class="${slD}"></div>
                             <div class="md:col-span-2 flex flex-wrap gap-5 text-[11px] text-slate-300 font-semibold"><label class="flex items-center gap-2"><input type="checkbox" id="dn-kelas" ${dv('kelas', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan kelas</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-user" ${dv('user', true) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan username</label><label class="flex items-center gap-2"><input type="checkbox" id="dn-no" ${dv('no', false) ? 'checked' : ''} onchange="window.dnPreview()"> Tampilkan nomor kursi</label></div>
                         </div>
@@ -2878,7 +2880,7 @@
         window.lmSimpan = async function() {
             const g = id => document.getElementById(id);
             const n = (id, d) => { const v = parseFloat(g(id).value); return isNaN(v) ? d : v; };
-            window.globalSettings.labelMeja = { preset: g('lm-preset').value, lebar: n('lm-lebar', 64), tinggi: n('lm-tinggi', 32), kolom: n('lm-kolom', 3), baris: n('lm-baris', 4), atas: n('lm-atas', 41), kiri: n('lm-kiri', 52.5), bawah: n('lm-bawah', 40), kanan: n('lm-kanan', 52.5), x: n('lm-jarak-x', 0), y: n('lm-jarak-y', 0), garis: g('lm-garis').checked };
+            window.globalSettings.labelMeja = { preset: g('lm-preset').value, lebar: n('lm-lebar', 64), tinggi: n('lm-tinggi', 32), kolom: n('lm-kolom', 3), baris: n('lm-baris', 4), atas: n('lm-atas', 41), kiri: n('lm-kiri', 52.5), bawah: n('lm-bawah', 40), kanan: n('lm-kanan', 52.5), x: n('lm-jarak-x', 0), y: n('lm-jarak-y', 0), garis: g('lm-garis').checked, susun: (g('lm-susun') || {}).value || 'selang' };
             await window.simpanGlobalSettingsCepat();
             window.showNotification('Pengaturan label meja disimpan.');
         };
@@ -2906,6 +2908,22 @@
             let list = window.appData.peserta.filter(p => (undangan || p.ruang) && (rg === 'semua' || p.ruang === rg));
             if (list.length === 0) return window.showNotification('Tidak ada siswa berruang untuk dicetak. Set ruang di menu Data Siswa terlebih dahulu!');
             list.sort((a, b) => String(a.ruang || '\uffff').localeCompare(String(b.ruang || '\uffff'), 'id', { numeric: true }) || String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+            /*SUSUN-LABEL-BEGIN*/
+            const _susun = (document.getElementById('lm-susun') || {}).value || 'selang';
+            if (_susun === 'selang' && !undangan) { // kolom label bergantian antar tingkat, seperti denah; tiap ruang dimulai dari awal baris
+                const dn = window.globalSettings.denah || {}, urutDn = dn.urut || 'kartu', polaDn = dn.pola || 'ular-kanan';
+                const ruangUrut = [...new Set(list.map(p => p.ruang))].sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true }));
+                const susunan = [];
+                ruangUrut.forEach(r => {
+                    const ada = new Set(list.filter(p => p.ruang === r).map(p => p.username));
+                    const daftar = window.dnPeserta(r, urutDn).filter(p => ada.has(p.username));
+                    const grid = window.dnSusunSelang(daftar, kol, polaDn, window.dnModeSelang(r, dn.kelasMulai));
+                    if (grid) grid.forEach(row => row.forEach(c => susunan.push(c ? c.p : null)));
+                    else { daftar.forEach(p => susunan.push(p)); while (susunan.length % kol) susunan.push(null); }
+                });
+                list = susunan;
+            }
+            /*SUSUN-LABEL-END*/
             const perHal = baris * kol;
             const mulai = Math.round(num('lm-mulai', 1, 1, perHal));
             const items = Array(mulai - 1).fill(null).concat(list);
@@ -2953,7 +2971,7 @@
 .dn-wrap .no{font-size:1.5em;font-weight:bold}.dn-wrap .nm{font-weight:bold;text-transform:uppercase}.dn-wrap .us{font-size:.85em;color:#222}.dn-wrap .kl{font-size:.85em}`;
         window.dnOpsi = function() {
             const g = id => document.getElementById(id);
-            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 4)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: g('dn-user').checked, no: g('dn-no').checked, susun: (g('dn-susun') || {}).value || 'biasa' };
+            return { ruang: g('dn-ruang').value, kolom: Math.max(1, Math.min(12, parseInt(g('dn-kolom').value, 10) || 4)), pola: g('dn-pola').value, urut: g('dn-urut').value, judul: (g('dn-judul').value || '').trim(), kelas: g('dn-kelas').checked, user: g('dn-user').checked, no: g('dn-no').checked, susun: (g('dn-susun') || {}).value || 'biasa', kelasMulai: Math.max(1, parseInt((g('dn-kelasmulai') || {}).value, 10) || 20) };
         };
         window.dnRuangList = function() { return [...new Set((window.appData.peserta || []).map(p => p.ruang).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true })); };
         window.dnPeserta = function(ruang, urut) {
@@ -2973,8 +2991,10 @@
             return grid;
         };
         /* Susunan selang-seling: kolom-kolom bergantian antar tingkat (mis. kelas 8 | kelas 9 | kelas 8 | kelas 9 ...). Mengembalikan null bila ruang hanya berisi satu tingkat. */
-        window.dnSusunSelang = function(list, cols, pola) {
-            const tk = p => String(p.tingkat != null && p.tingkat !== '' ? p.tingkat : ((String(p.kelas || '').match(/\d+/) || [''])[0]));
+        /* mode selang-seling per ruang: ruang di bawah N => per TINGKAT (8 | 9 | 8 ...), ruang N ke atas => per KELAS (7A | 7F | 7A ...) */
+        window.dnModeSelang = function(ruang, mulai) { const n = window.nomorRuang(ruang); return (n && n >= (parseInt(mulai, 10) || 20)) ? 'kelas' : 'tingkat'; };
+        window.dnSusunSelang = function(list, cols, pola, by) {
+            const tk = by === 'kelas' ? (p => String(p.kelas || '').trim().toUpperCase()) : (p => String(p.tingkat != null && p.tingkat !== '' ? p.tingkat : ((String(p.kelas || '').match(/\d+/) || [''])[0])));
             const grup = {}; list.forEach(p => { (grup[tk(p)] = grup[tk(p)] || []).push(p); });
             const kunci = Object.keys(grup).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
             if (kunci.length < 2 || cols < kunci.length) return null;
@@ -2999,7 +3019,7 @@
             return 'Shift ' + window.shiftRingkas(ruang) + ' (Pagi ' + c.pagi[0] + '–' + c.pagi[1] + ', Siang ' + c.siang[0] + '–' + c.siang[1] + ')';
         };
         window.dnGridHtml = function(ruang, o) {
-            const E = window.escHtml, cols = o.kolom, daftar = window.dnPeserta(ruang, o.urut), grid = (o.susun === 'selang' ? window.dnSusunSelang(daftar, cols, o.pola) : null) || window.dnSusun(daftar, cols, o.pola);
+            const E = window.escHtml, cols = o.kolom, daftar = window.dnPeserta(ruang, o.urut), grid = (o.susun === 'selang' ? window.dnSusunSelang(daftar, cols, o.pola, window.dnModeSelang(ruang, o.kelasMulai)) : null) || window.dnSusun(daftar, cols, o.pola);
             if (!grid.length) return '<p style="text-align:center">Belum ada peserta di ruang ini.</p>';
             const rows = grid.length; let fs = rows <= 5 ? 9 : (rows <= 7 ? 8.5 : (rows <= 9 ? 8 : 7)); if (cols >= 7) fs -= .5; if (cols >= 9) fs -= .5; if (cols >= 11) fs -= .5;
             const cells = grid.map(row => row.map(s => s ? '<div class="sc"><div class="sc-in">' + (o.no ? '<div class="no">' + s.no + '</div>' : '') + '<div class="nm">' + E(s.p.nama) + '</div>' + (o.user ? '<div class="us">' + E(s.p.username) + '</div>' : '') + (o.kelas ? '<div class="kl">' + E(s.p.kelas) + '</div>' : '') + '</div></div>' : '<div class="sc kosong"></div>').join('')).join('');
@@ -3019,7 +3039,7 @@
         };
         window.dnSimpan = async function() {
             const o = window.dnOpsi();
-            window.globalSettings.denah = { kolom: o.kolom, pola: o.pola, urut: o.urut, judul: o.judul, kelas: o.kelas, user: o.user, no: o.no, susun: o.susun };
+            window.globalSettings.denah = { kolom: o.kolom, pola: o.pola, urut: o.urut, judul: o.judul, kelas: o.kelas, user: o.user, no: o.no, susun: o.susun, kelasMulai: o.kelasMulai };
             await window.simpanGlobalSettingsCepat();
             window.showNotification('Pengaturan denah disimpan.');
         };
