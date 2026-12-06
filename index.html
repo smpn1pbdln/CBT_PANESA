@@ -2612,7 +2612,7 @@
             let subtitle = `<table style="border:none; margin-bottom:10px; font-size:12px; font-weight:normal; width:100%; line-height:1;">
                 <tr><td style="border:none; padding:1px 2px; width:15%;">Mata Pelajaran</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px;">${mp}</td><td style="border:none; padding:1px 2px; width:15%; text-align:right;">Ruang</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px; width:20%;">${rg === '-' ? 'Semua Ruang' : rg}</td></tr>
                 <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">&nbsp;</td><td style="border:none; padding:1px 2px; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">${jam}</td></tr>
-                ${(() => { const ms = window.parseTglIndo(tgl); const teks = rg === '-' ? window.shiftSemuaRuangTeks(ms) : window.shiftTeksTanggal(rg, ms); return teks ? '<tr><td style="border:none; padding:1px 2px;">Shift</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">' + teks + '</td></tr>' : ''; })()}
+                ${(() => { const ms = window.parseTglIndo(tgl); const teks = rg === '-' ? window.shiftSemuaRuangTeks(ms) : window.shiftTeksTanggal(rg, ms); return teks ? '<tr><td colspan="3" style="border:none; padding:1px 2px;">&nbsp;</td><td style="border:none; padding:1px 2px; text-align:right;">Shift</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">' + teks + '</td></tr>' : ''; })()}
             </table>`;
             
             let thead = `<tr><th width="5%">No</th><th width="15%">No. Peserta</th><th>Nama Lengkap</th><th colspan="2" width="25%">Tanda Tangan</th><th width="15%">Keterangan</th></tr>`;
@@ -2646,15 +2646,14 @@
             const mp = window.dhMapel || ((window.listMapel || [])[0]) || '-', jam = window.dhJam === '2' ? '2' : '1';
             let subtitle = `<table style="border:none; margin-bottom:10px; font-size:12px; font-weight:normal; width:100%; line-height:1;">
                 <tr><td style="border:none; padding:1px 2px; width:15%;">Mata Pelajaran</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px;">${mp}</td><td style="border:none; padding:1px 2px; width:15%; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px; width:20%;">${jam}</td></tr>
-                <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">&nbsp;</td></tr>
-                ${(() => { const teks = window.shiftSemuaRuangTeks(tglKey); return teks ? '<tr><td style="border:none; padding:1px 2px;">Shift</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">' + teks + '</td></tr>' : ''; })()}
+                ${(() => { const _sh = [...new Set(list.map(p => (window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama).filter(Boolean))]; const teks = _sh.length === 1 ? _sh[0] : ''; const sel = 'border:none; padding:1px 2px;'; return '<tr><td style="' + sel + '">Hari, Tanggal</td><td style="' + sel + '">:</td>' + (teks ? '<td style="' + sel + '">&nbsp;</td><td style="' + sel + ' text-align:right;">Shift</td><td style="' + sel + '">:</td><td style="' + sel + '">' + teks + '</td>' : '<td style="' + sel + '" colspan="4">&nbsp;</td>') + '</tr>'; })()}
             </table>`;
-            let thead = `<tr><th width="4%">No</th><th width="20%">Nama Pengawas</th><th width="26%">NIP</th><th width="10%">Ruang</th><th width="8%">Shift</th><th colspan="2" width="22%">Tanda Tangan</th><th width="10%">Ket.</th></tr>`;
+            let thead = `<tr><th width="4%">No</th><th width="34%">Nama Pengawas</th><th width="21%">NIP</th><th width="10%">Ruang</th><th width="8%">Shift</th><th colspan="2" width="23%">Tanda Tangan</th></tr>`;
             let tbody = '';
             list.forEach((p, i) => {
                 let ttdKiri = i % 2 === 0 ? `${i+1}. ....................` : ``;
                 let ttdKanan = i % 2 !== 0 ? `${i+1}. ....................` : ``;
-                tbody += `<tr><td class="text-center">${i+1}</td><td>${p.nama}</td><td class="text-center" style="white-space:nowrap;">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td class="text-center">${(window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama || '-'}</td><td width="11%">${ttdKiri}</td><td width="11%">${ttdKanan}</td><td></td></tr>`;
+                tbody += `<tr><td class="text-center">${i+1}</td><td style="white-space:nowrap; text-align:left;">${p.nama}</td><td class="text-center" style="white-space:nowrap;">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td class="text-center">${(window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama || '-'}</td><td width="11.5%">${ttdKiri}</td><td width="11.5%">${ttdKanan}</td></tr>`;
             });
             window.cetakDaftarHadirTemplate("DAFTAR HADIR PENGAWAS UJIAN", subtitle, thead, tbody, tgl.split(', ')[1] || tgl);
         };
@@ -3900,7 +3899,7 @@
         window.shiftRingkas = function(ruang) { const n = window.nomorRuang(ruang); if (!n) return ''; return n <= window.getShiftCfg().batas ? 'Sen–Rab: Pagi · Kam–Sab: Siang' : 'Sen–Rab: Siang · Kam–Sab: Pagi'; };
         window.shiftHariIniTeks = function(ruang) { const s = window.shiftUntukRuang(ruang); return s ? s.nama + ' (' + s.mulai + '–' + s.selesai + ')' : '-'; };
         /* shift untuk tanggal tertentu (dipakai daftar hadir); mengikuti pengaturan batas ruang dan jam shift */
-        window.shiftTeksTanggal = function(ruang, ms) { if (!ms) return ''; const sh = window.shiftUntukRuang(ruang, new Date(ms)); return sh ? sh.nama + ' (' + sh.mulai + '–' + sh.selesai + ')' : ''; };
+        window.shiftTeksTanggal = function(ruang, ms) { if (!ms) return ''; const sh = window.shiftUntukRuang(ruang, new Date(ms)); return sh ? sh.nama : ''; }; /* hanya nama shift: Pagi / Siang */
         window.shiftSemuaRuangTeks = function(ms) { // ringkasan untuk "Semua Ruang": Ruang 1–N dan Ruang N+1 ke atas
             if (!ms) return ''; const c = window.getShiftCfg(), a = window.shiftTeksTanggal(1, ms), b = window.shiftTeksTanggal(c.batas + 1, ms);
             return (a && b) ? 'Ruang 1–' + c.batas + ': ' + a + ' · Ruang ' + (c.batas + 1) + ' ke atas: ' + b : '';
