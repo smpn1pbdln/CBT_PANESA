@@ -408,13 +408,13 @@
                         if (!wanted.includes(k) || !Array.isArray(row.value)) return;
                         if (window.isDirtyKey(k) && !(k === 'peserta' && window.pesertaParsial())) return; // perubahan lokal belum terkirim ke server: jangan ditimpa (kecuali daftar peserta yang hanya sebagian)
                         if (k === 'peserta') { window._pesertaAt = Date.now(); try { localStorage.removeItem('cbt_peserta_parsial'); localStorage.removeItem('cbt_dirty_peserta'); localStorage.removeItem('cbt_mock_blok'); } catch (e) {} if (window._dirtyKeys) delete window._dirtyKeys.peserta; }
-                        if (k === 'peserta' && _sMap) window.applyStatusMap(row.value, _sMap);
+                        if (k === 'peserta' && _sMap) window.applyStatusMap(row.value, _sMap, own ? own : true);
                         if (JSON.stringify(window.appData[k]) !== JSON.stringify(row.value)) {
                             window.appData[k] = row.value; changed.push(k);
                             try { localStorage.setItem('cbt_data_' + k, JSON.stringify(row.value)); } catch(e) {}
                         }
                     });
-                    if (hemat && _sMap) window.applyStatusMap(window.appData.peserta, _sMap);
+                    if (hemat && _sMap) window.applyStatusMap(window.appData.peserta, _sMap, own ? own : true);
                     if (wanted.includes('hasil')) {
                         const rows = []; let from = 0, okAll = true;
                         for (;;) {
@@ -457,8 +457,14 @@
             try { const r = await window.supabaseClient.from('cbt_panesa_data').select('key,value').eq('key', 'cbt_status_' + username); return (r.error || !Array.isArray(r.data)) ? null : r.data; } catch (e) { return null; }
         };
         window.buildStatusMap = function(rows) { const m = new Map(); rows.forEach(r => { if (r && r.key && r.value) m.set(r.key.replace('cbt_status_', ''), r.value); }); return m; };
-        window.applyStatusMap = function(arr, map) {
-            arr.forEach(p => { const st = map.get(String(p.username)); if (!st) return; window.STATUS_FIELDS.forEach(f => { if (st[f] !== undefined) p[f] = st[f]; }); });
+        /* lengkap = true  : semua baris status siswa sudah diunduh; siswa TANPA baris status dianggap belum pernah login (status lama yang tertinggal di daftar peserta diabaikan)
+           lengkap = 'user': hanya baris status milik siswa itu yang diunduh; hanya siswa itu yang dinormalkan */
+        window.applyStatusMap = function(arr, map, lengkap) {
+            arr.forEach(p => {
+                const st = map.get(String(p.username));
+                if (!st) { if (lengkap === true || (lengkap && String(lengkap) === String(p.username))) { p.status_login = 'OFFLINE'; p.sudah_login = false; p.status_blokir = 'AKTIF'; p.kehadiran = 'HADIR'; delete p.sid; delete p.alasan_blokir; } return; }
+                window.STATUS_FIELDS.forEach(f => { if (st[f] !== undefined) p[f] = st[f]; });
+            });
             return arr;
         };
         window.saveSiswaStatus = async function(username, fields) {
@@ -2605,7 +2611,8 @@
             
             let subtitle = `<table style="border:none; margin-bottom:10px; font-size:12px; font-weight:normal; width:100%; line-height:1;">
                 <tr><td style="border:none; padding:1px 2px; width:15%;">Mata Pelajaran</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px;">${mp}</td><td style="border:none; padding:1px 2px; width:15%; text-align:right;">Ruang</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px; width:20%;">${rg === '-' ? 'Semua Ruang' : rg}</td></tr>
-                <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">${tgl}</td><td style="border:none; padding:1px 2px; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">${jam}</td></tr>
+                <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">&nbsp;</td><td style="border:none; padding:1px 2px; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;">${jam}</td></tr>
+                ${(() => { const ms = window.parseTglIndo(tgl); const teks = rg === '-' ? window.shiftSemuaRuangTeks(ms) : window.shiftTeksTanggal(rg, ms); return teks ? '<tr><td style="border:none; padding:1px 2px;">Shift</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">' + teks + '</td></tr>' : ''; })()}
             </table>`;
             
             let thead = `<tr><th width="5%">No</th><th width="15%">No. Peserta</th><th>Nama Lengkap</th><th colspan="2" width="25%">Tanda Tangan</th><th width="15%">Keterangan</th></tr>`;
@@ -2639,21 +2646,21 @@
             const mp = window.dhMapel || ((window.listMapel || [])[0]) || '-', jam = window.dhJam === '2' ? '2' : '1';
             let subtitle = `<table style="border:none; margin-bottom:10px; font-size:12px; font-weight:normal; width:100%; line-height:1;">
                 <tr><td style="border:none; padding:1px 2px; width:15%;">Mata Pelajaran</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px;">${mp}</td><td style="border:none; padding:1px 2px; width:15%; text-align:right;">Jam Ke</td><td style="border:none; padding:1px 2px; width:2%;">:</td><td style="border:none; padding:1px 2px; width:20%;">${jam}</td></tr>
-                <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">${tgl}</td></tr>
+                <tr><td style="border:none; padding:1px 2px;">Hari, Tanggal</td><td style="border:none; padding:1px 2px;">:</td><td style="border:none; padding:1px 2px;" colspan="4">&nbsp;</td></tr>
             </table>`;
-            let thead = `<tr><th width="5%">No</th><th width="30%">Nama Pengawas</th><th width="20%">NIP</th><th width="15%">Ruang</th><th colspan="2" width="20%">Tanda Tangan</th><th width="10%">Ket.</th></tr>`;
+            let thead = `<tr><th width="5%">No</th><th width="26%">Nama Pengawas</th><th width="17%">NIP</th><th width="11%">Ruang</th><th width="8%">Shift</th><th colspan="2" width="23%">Tanda Tangan</th><th width="10%">Ket.</th></tr>`;
             let tbody = '';
             list.forEach((p, i) => {
                 let ttdKiri = i % 2 === 0 ? `${i+1}. ....................` : ``;
                 let ttdKanan = i % 2 !== 0 ? `${i+1}. ....................` : ``;
-                tbody += `<tr><td class="text-center">${i+1}</td><td>${p.nama}</td><td class="text-center">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td width="10%">${ttdKiri}</td><td width="10%">${ttdKanan}</td><td></td></tr>`;
+                tbody += `<tr><td class="text-center">${i+1}</td><td>${p.nama}</td><td class="text-center">${p.nip||'-'}</td><td class="text-center">${p.ruang||'-'}</td><td class="text-center">${(window.shiftUntukRuang(p.ruang, tglKey ? new Date(tglKey) : null) || {}).nama || '-'}</td><td width="11%">${ttdKiri}</td><td width="11%">${ttdKanan}</td><td></td></tr>`;
             });
             window.cetakDaftarHadirTemplate("DAFTAR HADIR PENGAWAS UJIAN", subtitle, thead, tbody, tgl.split(', ')[1] || tgl);
         };
 
         window.cetakDaftarHadirPanitia = function() {
             const tgl = window.dhTanggal || window.dhDefaultTanggal();
-            let subtitle = `<div class="info-bar">Hari, Tanggal : ${tgl}</div>`;
+            let subtitle = `<div class="info-bar">Hari, Tanggal : </div>`;
             let thead = `<tr><th width="7%">No</th><th width="34%">Nama Panitia</th><th width="20%">Jabatan</th><th colspan="2" width="29%">Tanda Tangan</th><th width="10%">Keterangan</th></tr>`;
             let tbody = '';
             
@@ -3447,12 +3454,12 @@
                     .kop-text h1 { margin: 2px 0; font-size: 20px; font-weight: bold; text-transform: uppercase; }
                     .kop-text p { margin: 0; font-size: 12px; }
                     .title { text-align: center; font-size: 16px; font-weight: bold; text-decoration: underline; margin-bottom: 20px; }
-                    table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 9.5px; }
+                    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9.5px; }
                     th, td { border: 1px solid #000; padding: 6px; text-align: left; vertical-align: middle; }
                     th { background-color: #f0f0f0; text-align: center; font-weight: bold; }
                     .text-center { text-align: center; }
                     .sig-img { max-height: 40px; display: block; margin: 0 auto; }
-                    .signature-area { width: 100%; font-size: 12px; margin-top: 40px; page-break-inside: avoid; }
+                    .signature-area { width: 100%; font-size: 12px; margin-top: 10px; page-break-inside: avoid; }
                     .sig-table { width: 100%; text-align: center; border: none; }
                     .sig-table td { border: none; padding: 10px; vertical-align: bottom; height: 100px; }
                     .sig-name { font-weight: bold; text-decoration: underline; }
@@ -3510,11 +3517,11 @@
                 <div class="signature-area">
                     <table class="sig-table" style="table-layout:fixed;width:100%">
                         <tr>
-                            <td style="width:50%;text-align:center;vertical-align:top;height:auto;padding:6px">&nbsp;<br>Ketua Panitia,<div style="height:80px;display:flex;align-items:center;justify-content:center">${window.globalSettings.ttdPanitia ? `<img src="${window.globalSettings.ttdPanitia}" style="max-height:76px;max-width:100%">` : ''}</div><span class="sig-name">${window.globalSettings.namaPanitia}</span><br>NIP. ${window.globalSettings.nipPanitia}</td>
-                            <td style="width:50%;text-align:center;vertical-align:top;height:auto;padding:6px">Pabedilan, ${tglStr}<br>Sekretaris,<div style="height:80px;display:flex;align-items:center;justify-content:center">${window.globalSettings.ttdSekretaris ? `<img src="${window.globalSettings.ttdSekretaris}" style="max-height:76px;max-width:100%">` : ''}</div><span class="sig-name">${window.globalSettings.namaSekretaris}</span><br>NIP. ${window.globalSettings.nipSekretaris}</td>
+                            <td style="width:50%;text-align:center;vertical-align:top;height:auto;padding:6px">&nbsp;<br>Ketua Panitia,<div style="height:50px;display:flex;align-items:center;justify-content:center">${window.globalSettings.ttdPanitia ? `<img src="${window.globalSettings.ttdPanitia}" style="max-height:46px;max-width:100%">` : ''}</div><span class="sig-name">${window.globalSettings.namaPanitia}</span><br>NIP. ${window.globalSettings.nipPanitia}</td>
+                            <td style="width:50%;text-align:center;vertical-align:top;height:auto;padding:6px">Pabedilan, ${tglStr}<br>Sekretaris,<div style="height:50px;display:flex;align-items:center;justify-content:center">${window.globalSettings.ttdSekretaris ? `<img src="${window.globalSettings.ttdSekretaris}" style="max-height:46px;max-width:100%">` : ''}</div><span class="sig-name">${window.globalSettings.namaSekretaris}</span><br>NIP. ${window.globalSettings.nipSekretaris}</td>
                         </tr>
                         <tr>
-                            <td colspan="2" style="text-align:center;vertical-align:top;height:auto;padding:14px 6px 6px">Mengetahui,<br>Kepala Sekolah,<div style="height:80px;display:flex;align-items:center;justify-content:center">${window.ttdKasekImg('max-height:76px;max-width:100%')}</div><span class="sig-name">${window.globalSettings.namaKasek}</span><br>NIP. ${window.globalSettings.nipKasek}</td>
+                            <td colspan="2" style="text-align:center;vertical-align:top;height:auto;padding:6px 6px 4px">Mengetahui,<br>Kepala Sekolah,<div style="height:50px;display:flex;align-items:center;justify-content:center">${window.ttdKasekImg('max-height:46px;max-width:100%')}</div><span class="sig-name">${window.globalSettings.namaKasek}</span><br>NIP. ${window.globalSettings.nipKasek}</td>
                         </tr>
                     </table>
                 </div>
@@ -3890,6 +3897,12 @@
         };
         window.shiftRingkas = function(ruang) { const n = window.nomorRuang(ruang); if (!n) return ''; return n <= window.getShiftCfg().batas ? 'Sen–Rab: Pagi · Kam–Sab: Siang' : 'Sen–Rab: Siang · Kam–Sab: Pagi'; };
         window.shiftHariIniTeks = function(ruang) { const s = window.shiftUntukRuang(ruang); return s ? s.nama + ' (' + s.mulai + '–' + s.selesai + ')' : '-'; };
+        /* shift untuk tanggal tertentu (dipakai daftar hadir); mengikuti pengaturan batas ruang dan jam shift */
+        window.shiftTeksTanggal = function(ruang, ms) { if (!ms) return ''; const sh = window.shiftUntukRuang(ruang, new Date(ms)); return sh ? sh.nama + ' (' + sh.mulai + '–' + sh.selesai + ')' : ''; };
+        window.shiftSemuaRuangTeks = function(ms) { // ringkasan untuk "Semua Ruang": Ruang 1–N dan Ruang N+1 ke atas
+            if (!ms) return ''; const c = window.getShiftCfg(), a = window.shiftTeksTanggal(1, ms), b = window.shiftTeksTanggal(c.batas + 1, ms);
+            return (a && b) ? 'Ruang 1–' + c.batas + ': ' + a + ' · Ruang ' + (c.batas + 1) + ' ke atas: ' + b : '';
+        };
         window.shiftInfoHtml = function(ruang) { const s = window.shiftUntukRuang(ruang); if (!s) return ''; return '<div class="mb-4 p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-[11px] text-indigo-200 font-semibold">Shift Anda hari ini: <span class="text-white font-black">' + s.nama + '</span> (pukul ' + s.mulai + '–' + s.selesai + ')</div>'; };
         window.cekShiftLogin = function(ruang) {
             const c = window.getShiftCfg(); if (!c.kunci) return null;
