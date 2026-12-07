@@ -438,7 +438,7 @@
             return window._pullInflight;
         };
         /* ===== PATCH v5: status siswa disimpan PER SISWA (cbt_status_<username>) agar tidak saling menimpa ===== */
-        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'alasan_blokir', 'login_at', 'exam_end'];
+        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'alasan_blokir', 'login_at', 'exam_end', 'sid'];
         window.cloudOn = function() { return !!(window.globalSettings.useSupabase && window.supabaseClient); };
         window.fetchAllStatusRows = async function() {
             if (!window.cloudOn()) return null;
@@ -465,7 +465,7 @@
             return false;
         };
         window.tutupSesiKedaluwarsa = async function() { // sesi yang sudah kedaluwarsa dijadikan OFFLINE (tetap terkunci sebagai "sudah login 1x" sampai di-Reset)
-            const exp = window.appData.peserta.filter(p => window.sesiKedaluwarsa(p));
+            const exp = window.appData.peserta.filter(p => window.sesiKedaluwarsa(p) && (!window._stRuang || p.ruang === window._stRuang));
             if (!exp.length) return 0;
             if (window.cloudOn()) {
                 const keys = exp.map(p => 'cbt_status_' + p.username), out = [];
@@ -525,6 +525,11 @@
             return out.length;
         };
         /* klaim login: tulis sid sendiri, baca ulang; hanya pemenang yang lolos (mencegah 2 perangkat login bersamaan) */
+        /* login hanya 1x, KECUALI perangkat/browser yang sama yang tadi mengklaim akun ini: boleh masuk lagi bila ujian belum dimulai (30 menit pertama) atau sedang melanjutkan ujian yang tersimpan di perangkat */
+        window.bolehMasukUlang = function(st, mine, hasResume) {
+            if (!st || !st.sid || !mine || st.sid !== mine) return false;
+            return !!hasResume || (!st.exam_end && !!st.login_at && Date.now() - st.login_at < 30 * 60 * 1000);
+        };
         window.claimLogin = async function(username, sid, hasResume) {
             const cloud = window.cloudOn(), mine = localStorage.getItem('cbt_sid_' + username);
             window._claimReason = '';
@@ -533,7 +538,7 @@
                 try { // tolak jika sesi lain masih AKTIF (kecuali perangkat/browser yang sama)
                     const cur = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', 'cbt_status_' + username).maybeSingle();
                     const v = cur.data && cur.data.value;
-                    if (v && v.sudah_login) { window._claimReason = 'used'; return false; } // login hanya 1x, kecuali direset panitia
+                    if (v && v.sudah_login && !window.bolehMasukUlang(v, mine, hasResume)) { window._claimReason = 'used'; return false; } // login hanya 1x, kecuali direset panitia
                     if (v && v.status_login === 'AKTIF' && v.sid && v.sid !== mine && !(hasResume && !mine)) return false;
                 } catch (e) {}
             }
@@ -565,14 +570,14 @@
             if (!window.cloudOn()) return;
             window._sidWatch = setInterval(async () => {
                 if (!(window.currentUser && window.currentUser.role === 'siswa' && window.mySid)) return;
-                if (Date.now() - (window._lastSidCheck || 0) < 30000) return; // baru saja dicek (mis. saat menjawab): lewati agar tidak dobel
+                if (Date.now() - (window._lastSidCheck || 0) < 45000) return; // baru saja dicek (mis. saat menjawab): lewati agar tidak dobel
                 try { await window.cekStatusSiswa(); } catch (e) {}
-            }, 45000);
+            }, 60000);
         };
         /* cek sesi sekarang juga (dipanggil saat siswa menjawab / memulai), maksimal sekali per 15 detik */
         window.verifySidNow = async function() {
             if (!window.cloudOn() || !window.mySid || !(window.currentUser && window.currentUser.role === 'siswa')) return;
-            if (Date.now() - (window._lastSidCheck || 0) < 15000) return;
+            if (Date.now() - (window._lastSidCheck || 0) < 60000) return;
             try { await window.cekStatusSiswa(); } catch (e) {}
         };
         window.forceLogoutDuplicate = function() {
@@ -585,14 +590,14 @@
         /* ===== PATCH: status ujian tahan refresh ===== */
         window.examStateKey = function() { return 'cbt_exam_state_' + (window.currentUser ? window.currentUser.nomor : ''); };
         /* ===== Progres ujian siswa disimpan BERKALA ke server (cbt_prog_<username>, satu baris per siswa, ditimpa terus).
-           Jika HP mati / baterai habis / ganti HP, setelah direset panitia siswa melanjutkan dari jawaban terakhir (maks. ~12 detik tertinggal). ===== */
+           Jika HP mati / baterai habis / ganti HP, setelah direset panitia siswa melanjutkan dari jawaban terakhir (maks. ~30 detik tertinggal). ===== */
         window.progKey = function(u) { return 'cbt_prog_' + u; };
         window.antriProgres = function() {
             if (!(window.isExamActive && window.currentUser && window.currentUser.role === 'siswa') || !window.baCloud()) return;
             const id = window.currentUser.nomor + '|' + window.currentUser.mapel + '|' + window.examEndTime;
             if (window._progId !== id) { window._progId = id; window.kirimProgres(); return; } // pertama kali: kirim segera (menyimpan batas waktu ujian)
             if (window._progTimer) return;
-            window._progTimer = setTimeout(() => { window._progTimer = null; window.kirimProgres(); }, 12000);
+            window._progTimer = setTimeout(() => { window._progTimer = null; window.kirimProgres(); }, 30000);
         };
         window.kirimProgres = async function() {
             if (!(window.isExamActive && window.currentUser && window.currentUser.role === 'siswa') || !window.baCloud()) return false;
@@ -922,6 +927,7 @@
                 html += createNavLink('nav-supabase', 'fa-database', 'Konfigurasi Server');
             } else {
                 html += createNavLink('nav-token', 'fa-key', 'Token Ujian');
+                html += createNavLink('nav-status-ruang', 'fa-user-lock', 'Reset & Blokir Siswa');
                 html += createNavLink('nav-ba', 'fa-file-signature', 'Isi Berita Acara');
             }
             nav.innerHTML = html;
@@ -1118,6 +1124,7 @@
             'nav-ba': () => window.currentUser.role === 'admin' ? window.loadAdminDaftarBeritaAcara() : window.loadPengawasMode(),
             'nav-pengaturan-sekolah': () => window.loadPengaturanSekolahDanPejabat(),
             'nav-token': () => window.loadPengawasToken(),
+            'nav-status-ruang': () => window.loadStatusRuangPengawas(),
             'nav-tatatertib': () => window.loadTataTertib('peserta'),
             'nav-panduan': () => window.loadPanduan(),
             'nav-supabase': () => window.loadKonfigurasiServer()
@@ -1224,9 +1231,9 @@
             if (window.tidakHadir(foundPeserta)) { showNotification('Anda tercatat ' + window.KEHADIRAN_LABEL[String(foundPeserta.kehadiran).toUpperCase()] + ' sehingga tidak dapat login. Hubungi pengawas jika data tidak sesuai.'); return; }
 
             const PESAN_SUDAH = 'Akun ini sudah pernah login (hanya dapat login 1x). Lapor Pengawas/Panitia untuk mereset akun Anda.';
-            if (foundPeserta.sudah_login) { showNotification(PESAN_SUDAH); return; }
-
             const hasResume = !!localStorage.getItem('cbt_exam_state_' + username);
+            if (foundPeserta.sudah_login && !window.bolehMasukUlang(foundPeserta, localStorage.getItem('cbt_sid_' + username), hasResume)) { showNotification(PESAN_SUDAH); return; }
+
             let _lanjutan = hasResume; // melanjutkan ujian yang masih berlaku (belum lewat 15 menit dari batas waktunya) dikecualikan dari kunci shift dan jadwal
             if (hasResume) { try { const _st = JSON.parse(localStorage.getItem('cbt_exam_state_' + username) || 'null'); if (!_st || !_st.endTime || Date.now() > _st.endTime + 15 * 60 * 1000) _lanjutan = false; } catch (e) { _lanjutan = false; } }
             if (!_lanjutan) {
@@ -1246,7 +1253,13 @@
             window.currentUser = { nomor: username, nama: foundPeserta.nama, tingkat: foundPeserta.tingkat, kelas: foundPeserta.kelas, ruang: foundPeserta.ruang || '', role: 'siswa' }; window._hasilOwnUser = username;
             sessionStorage.setItem('cbt_session', JSON.stringify(window.currentUser));
             window.violationCount = 0; 
-            if (!(await window.resumeDariServer())) window.loadSiswaSetelahLogin();
+            try { if (!(await window.resumeDariServer())) window.loadSiswaSetelahLogin(); }
+            catch (err) { // halaman gagal dimuat setelah akun diklaim: batalkan klaim agar siswa bisa mencoba lagi, bukan terkunci "sudah login"
+                console.error(err);
+                try { await window.saveSiswaStatus(username, { status_login: 'OFFLINE', sudah_login: false, sid: null, login_at: null }); localStorage.removeItem('cbt_sid_' + username); } catch (e2) {}
+                window.currentUser = null; try { sessionStorage.removeItem('cbt_session'); } catch (e3) {}
+                showNotification('Gagal memuat halaman ujian. Silakan coba login lagi.');
+            }
         }
 
         window.tryResumeExam = function() {
@@ -2704,6 +2717,7 @@
         };
 
         window.loadHadirDanGabung = function() {
+            window._stRuang = '';
             window.currentRoute = 'blokir'; const area = document.getElementById('content-container'); if(!area) return;
             if (window._stFilterOnce != null) { window._stFilter = window._stFilterOnce; window._stFilterOnce = null; window._stCari = ''; }
             area.innerHTML = `<div class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4"><div><h1 class="text-2xl font-black text-white font-heading tracking-tight">Status, Reset, & Terblokir</h1><p class="text-[11px] text-slate-400 mt-1 tracking-wide">Pantau siswa aktif dan reset akun yang nyangkut/terblokir.</p></div><div class="flex gap-2"><button onclick="window.openKehadiranModal()" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-user-slash mr-1"></i> Kehadiran (Sakit/Izin/Alpa)</button><button onclick="window.resetSemuaLoginSiswa()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-power-off mr-1"></i> Reset Semua Login</button><button onclick="window.bukaSemuaBlokir()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-unlock mr-1"></i> Buka Semua Blokir</button></div></div><div class="glass-card-dark p-3 rounded-2xl border border-slate-800 mb-4 flex flex-col md:flex-row gap-3 md:items-center">
@@ -2725,7 +2739,7 @@
             /* keadaan login: SEDANG = sesi berjalan; SUDAH = sudah pernah login 1x lalu keluar/selesai (terkunci); SISA = sisa status lama, bukan login nyata */
             const ls = p => p.status_login === 'AKTIF' ? (p.sudah_login ? (window.sesiKedaluwarsa(p) ? 'HABIS' : 'SEDANG') : 'SISA') : (p.sudah_login ? 'SUDAH' : '');
             const rank = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 0 : ({ SEDANG: 1, HABIS: 2, SUDAH: 3, SISA: 4 }[ls(p)] || 5);
-            const base = window.appData.peserta.filter(p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' || p.status_login === 'AKTIF' || p.sudah_login || window.tidakHadir(p));
+            const base = window._stRuang ? window.appData.peserta.filter(p => p.ruang === window._stRuang) : window.appData.peserta.filter(p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' || p.status_login === 'AKTIF' || p.sudah_login || window.tidakHadir(p));
             const sorters = { 'nama-asc': (a, b) => L(a.nama, b.nama), 'kelas-asc': (a, b) => L(a.kelas, b.kelas) || L(a.nama, b.nama), 'status-asc': (a, b) => rank(a) - rank(b) || L(a.nama, b.nama) };
             const fSt = window._stFilter || '';
             const cocokSt = p => !fSt || (fSt === 'BLOKIR' ? String(p.status_blokir || '').toUpperCase() === 'BLOKIR' : (['SEDANG', 'HABIS', 'SUDAH', 'SISA'].includes(fSt) ? ls(p) === fSt : String(p.kehadiran || '').toUpperCase() === fSt));
@@ -2760,7 +2774,7 @@
                 const pernahTidakHadir = window.tidakHadir(window.appData.peserta.find(p => p.username === username));
                 await window.saveSiswaStatus(username, { status_blokir: 'AKTIF', status_login: 'OFFLINE', sid: null, sudah_login: false, kehadiran: 'HADIR' });
                 window.showNotification('Akun ' + username + ' berhasil direset!' + (pernahTidakHadir ? ' Status kehadiran dikembalikan ke Hadir.' : ''));
-                window.loadHadirDanGabung();
+                window._segarkanStatus();
             }
         };
 
@@ -2771,6 +2785,32 @@
             });
         };
 
+        window.loadStatusRuangPengawas = function() {
+            const area = document.getElementById('content-container'); if (!area) return;
+            window.currentRoute = 'blokir'; const r = window.ruangPengawas();
+            if (!r) { window._stRuang = ''; area.innerHTML = '<div class="p-6 text-center text-slate-300 text-sm">Ruang Anda belum diatur. Hubungi admin agar ruang Anda diisi di Data Pengawas.</div>'; return; }
+            window._stRuang = r; window._stFilter = window._stFilter || '';
+            area.innerHTML = `<div class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4"><div><h1 class="text-2xl font-black text-white font-heading tracking-tight">Reset & Blokir Siswa</h1><p class="text-[11px] text-slate-400 mt-1 tracking-wide">Siswa di <b class="text-white">${window.escHtml(r)}</b>. Reset akun yang nyangkut, atau blokir siswa yang melanggar.</p></div><div class="flex gap-2"><button onclick="window.resetLoginRuang()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-power-off mr-1"></i> Reset Login Ruang Ini</button></div></div>
+            <div class="flex flex-col md:flex-row gap-3 mb-3">
+                <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i><input type="text" id="st-cari" value="${String(window._stCari || '').replace(/"/g, '&quot;')}" oninput="window._stCari = this.value; window.renderStatusSiswa()" placeholder="Cari username, nama, atau kelas..." class="w-full pl-9 pr-3 py-2.5 glass-input rounded-xl text-[11px]"></div>
+                <select id="st-urut" onchange="window._stUrut = this.value; window.renderStatusSiswa()" class="p-2.5 glass-input rounded-xl text-[11px] bg-slate-900 md:w-56">
+                    ${[['nama-asc','Urut Nama'],['kelas-asc','Urut Kelas'],['status-asc','Urut Status Terblokir']].map(o => `<option value="${o[0]}" ${(window._stUrut || 'nama-asc') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}
+                </select>
+                <div id="st-hitung" class="text-[10px] text-slate-400 font-bold whitespace-nowrap"></div>
+            </div>
+            <div id="st-chips" class="flex flex-wrap gap-2 mb-2"></div><div class="mb-3 text-[10px] text-slate-500 leading-relaxed"><b class="text-emerald-400">Sedang login</b>: sesi sedang berjalan. <b class="text-sky-300">Sudah login 1x</b>: sudah pernah masuk lalu keluar atau selesai, akun terkunci sampai di-Reset. <b class="text-slate-300">Sisa status</b>: data lama, bukan login nyata.</div><div id="blokir-list-container"></div>`;
+            window.renderStatusSiswa();
+            window.tutupSesiKedaluwarsa().then(n => { if (n && window.currentRoute === 'blokir' && window._stRuang) window.renderStatusSiswa(); }).catch(() => {});
+        };
+        window.resetLoginRuang = function() {
+            const r = window._stRuang; if (!r) return;
+            const daftar = window.appData.peserta.filter(p => p.ruang === r && (p.status_login === 'AKTIF' || p.sudah_login));
+            if (!daftar.length) return window.showNotification('Tidak ada siswa di ' + r + ' yang perlu direset.');
+            window.showConfirm('Reset login ' + daftar.length + ' siswa di ' + r + '? Mereka dapat login lagi satu kali. Jangan dilakukan saat siswa sedang mengerjakan.', async () => {
+                for (const p of daftar) await window.saveSiswaStatus(p.username, { status_login: 'OFFLINE', sudah_login: false, sid: null });
+                window.showNotification('Login ' + daftar.length + ' siswa di ' + r + ' berhasil direset.'); window._segarkanStatus();
+            });
+        };
         window.resetSemuaLoginSiswa = function() {
             window.showConfirm("Reset status login semua siswa? (Semua siswa yang sedang login atau sudah terkunci dapat login 1x lagi)", async () => {
                 await window.saveStatusBatch({ status_login: 'OFFLINE', sid: null, sudah_login: false }, st => st.status_login === 'AKTIF' || st.sudah_login);
@@ -4592,14 +4632,15 @@
                 ? `<button onclick="window.bukaBlokirSiswa('${u}')" title="Buka blokir" class="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded text-[10px] font-bold transition"><i class="fa-solid fa-lock-open"></i></button>`
                 : `<button onclick="window.blokirSiswa('${u}')" title="Blokir siswa" class="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-[10px] font-bold transition"><i class="fa-solid fa-ban"></i></button>`;
         };
+        window._segarkanStatus = function() { if (window._stRuang) window.renderStatusSiswa(); else window.loadHadirDanGabung(); };
         window._segarkanSetelahBlokir = function() {
             if (window.currentRoute === 'peserta') window.loadDatabasePeserta(window.currentFilterTingkat);
-            else if (window.currentRoute === 'blokir') window.loadHadirDanGabung();
+            else if (window.currentRoute === 'blokir') window._segarkanStatus();
             else if (window.currentRoute === 'dashboard') window.loadAdminDashboard();
         };
         window.blokirSiswa = function(username) {
             const p = window.appData.peserta.find(x => String(x.username) === String(username)); if (!p) return;
-            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 45 detik).`, async () => {
+            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 1 menit).`, async () => {
                 const alasan = (prompt('Alasan blokir (opsional, misalnya: ribut / mencontek):', '') || '').trim();
                 await window.saveSiswaStatus(p.username, { status_blokir: 'BLOKIR', alasan_blokir: alasan || 'Diblokir oleh admin' });
                 window.showNotification(`${p.nama} diblokir.`);
