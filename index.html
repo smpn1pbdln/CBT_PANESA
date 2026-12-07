@@ -950,7 +950,6 @@
                 html += createNavLink('nav-ba', 'fa-file-signature', 'Berita Acara');
                 html += createNavLink('nav-tatatertib', 'fa-scroll', 'Tata Tertib Ujian');
                 html += createNavLink('nav-pengaturan-sekolah', 'fa-school', 'Profil Sekolah');
-                html += createNavLink('nav-panduan', 'fa-circle-question', 'Tips & Panduan');
                 html += createNavLink('nav-supabase', 'fa-database', 'Konfigurasi Server');
             } else {
                 html += createNavLink('nav-token', 'fa-key', 'Token Ujian');
@@ -1163,7 +1162,6 @@
             'nav-token': () => window.loadPengawasToken(),
             'nav-status-ruang': () => window.loadStatusRuangPengawas(),
             'nav-tatatertib': () => window.loadTataTertib('peserta'),
-            'nav-panduan': () => window.loadPanduan(),
             'nav-supabase': () => window.loadKonfigurasiServer()
         };
 
@@ -2765,15 +2763,16 @@
             window._stRuang = '';
             window.currentRoute = 'blokir'; const area = document.getElementById('content-container'); if(!area) return;
             if (window._stFilterOnce != null) { window._stFilter = window._stFilterOnce; window._stFilterOnce = null; window._stCari = ''; }
-            area.innerHTML = `<div class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4"><div><h1 class="text-2xl font-black text-white font-heading tracking-tight">Status, Reset, & Terblokir</h1><p class="text-[11px] text-slate-400 mt-1 tracking-wide">Pantau siswa aktif dan reset akun yang nyangkut/terblokir.</p></div><div class="flex gap-2"><button onclick="window.openKehadiranModal()" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-user-slash mr-1"></i> Kehadiran (Sakit/Izin/Alpa)</button><button onclick="window.resetSemuaLoginSiswa()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-power-off mr-1"></i> Reset Semua Login</button><button onclick="window.bukaSemuaBlokir()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-unlock mr-1"></i> Buka Semua Blokir</button></div></div><div class="glass-card-dark p-3 rounded-2xl border border-slate-800 mb-4 flex flex-col md:flex-row gap-3 md:items-center">
+            area.innerHTML = `<div class="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4"><div><h1 class="text-2xl font-black text-white font-heading tracking-tight">Status, Reset, & Terblokir</h1><p class="text-[11px] text-slate-400 mt-1 tracking-wide">Pantau siswa yang sedang mengerjakan, tes selesai, dan terblokir; reset atau blokir akun.</p></div><div class="flex gap-2"><button onclick="window.openKehadiranModal()" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-user-slash mr-1"></i> Kehadiran (Sakit/Izin/Alpa)</button><button onclick="window.resetSemuaLoginSiswa()" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-power-off mr-1"></i> Reset Semua Login</button><button onclick="window.bukaSemuaBlokir()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-lg transition"><i class="fa-solid fa-unlock mr-1"></i> Buka Semua Blokir</button></div></div><div class="glass-card-dark p-3 rounded-2xl border border-slate-800 mb-4 flex flex-col md:flex-row gap-3 md:items-center">
                 <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[11px]"></i><input type="text" id="st-cari" value="${String(window._stCari || '').replace(/"/g, '&quot;')}" oninput="window._stCari = this.value; window.renderStatusSiswa()" placeholder="Cari username, nama, kelas, atau ruang..." class="w-full pl-9 pr-3 py-2.5 glass-input rounded-xl text-[11px]"></div>
                 <select id="st-urut" onchange="window._stUrut = this.value; window.renderStatusSiswa()" class="p-2.5 glass-input rounded-xl text-[11px] bg-slate-900 md:w-56">
                     ${[['nama-asc','Urut Nama'],['kelas-asc','Urut Kelas'],['status-asc','Urut Status Terblokir']].map(o => `<option value="${o[0]}" ${(window._stUrut || 'nama-asc') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}
                 </select>
                 <div id="st-hitung" class="text-[10px] text-slate-400 font-bold whitespace-nowrap"></div>
             </div>
-            <div id="st-chips" class="flex flex-wrap gap-2 mb-2"></div><div class="mb-3 text-[10px] text-slate-500 leading-relaxed"><b class="text-emerald-400">Sedang login</b>: sesi sedang berjalan. <b class="text-orange-300">Waktu habis</b>: waktu ujiannya sudah lewat tetapi sesinya belum ditutup (ditutup otomatis saat halaman ini dibuka). <b class="text-sky-300">Sudah login 1x</b>: sudah pernah masuk lalu keluar atau selesai, akun terkunci sampai di-Reset. <b class="text-slate-300">Sisa status</b>: data lama, bukan login nyata (Reset untuk membersihkan).</div><div id="blokir-list-container"></div>`;
+            <div id="st-chips" class="flex flex-wrap gap-2 mb-2"></div><div class="mb-3 text-[10px] text-slate-500 leading-relaxed"><b class="text-emerald-400">Sedang mengerjakan</b>: sesi ujian sedang berjalan. <b class="text-sky-300">Tes selesai</b>: siswa sudah selesai atau keluar hari ini. <b class="text-red-400">Terblokir</b>: akun diblokir karena pelanggaran atau oleh admin/pengawas.</div><div id="blokir-list-container"></div>`;
             window.renderStatusSiswa();
+            window.mulaiPantauStatus();
             window.tutupSesiKedaluwarsa().then(n => { if (n && window.currentRoute === 'blokir') window.renderStatusSiswa(); }).catch(() => {});
         };
 
@@ -2784,21 +2783,23 @@
             /* keadaan login: SEDANG = sesi berjalan; SUDAH = sudah pernah login 1x lalu keluar/selesai (terkunci); SISA = sisa status lama, bukan login nyata */
             const ls = p => p.status_login === 'AKTIF' ? (p.sudah_login ? (window.sesiKedaluwarsa(p) ? 'HABIS' : 'SEDANG') : 'SISA') : (p.sudah_login ? 'SUDAH' : '');
             /* MENU PENGAWAS: hanya 3 kelompok -> SEDANG (mengerjakan), SELESAI (tes selesai), BLOKIR (terblokir) */
-            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (ls(p) === 'SEDANG' ? 'SEDANG' : ((ls(p) === 'SUDAH' || ls(p) === 'HABIS') ? 'SELESAI' : ''));
+            const _awalHari = new Date(); _awalHari.setHours(0, 0, 0, 0);
+            const _kemarin = p => !!(p.login_at && Number(p.login_at) < _awalHari.getTime()); // login hari sebelumnya tidak dihitung sebagai 'tes selesai' hari ini
+            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (ls(p) === 'SEDANG' ? 'SEDANG' : (((ls(p) === 'SUDAH' || ls(p) === 'HABIS') && !_kemarin(p)) ? 'SELESAI' : ''));
             const rank = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 0 : ({ SEDANG: 1, HABIS: 2, SUDAH: 3, SISA: 4 }[ls(p)] || 5);
-            const base = window._stRuang ? window.appData.peserta.filter(p => p.ruang === window._stRuang && grup(p)) : window.appData.peserta.filter(p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' || p.status_login === 'AKTIF' || p.sudah_login || window.tidakHadir(p));
+            const base = window.appData.peserta.filter(p => (!window._stRuang || p.ruang === window._stRuang) && grup(p)); // admin: semua ruang; pengawas: ruangnya saja
             const sorters = { 'nama-asc': (a, b) => L(a.nama, b.nama), 'kelas-asc': (a, b) => L(a.kelas, b.kelas) || L(a.nama, b.nama), 'status-asc': (a, b) => rank(a) - rank(b) || L(a.nama, b.nama) };
-            const fSt = (window._stRuang && !['SEDANG', 'SELESAI', 'BLOKIR'].includes(window._stFilter || '')) ? '' : (window._stFilter || '');
-            const cocokSt = p => !fSt || (window._stRuang ? grup(p) === fSt : fSt === 'BLOKIR' ? String(p.status_blokir || '').toUpperCase() === 'BLOKIR' : (['SEDANG', 'HABIS', 'SUDAH', 'SISA'].includes(fSt) ? ls(p) === fSt : String(p.kehadiran || '').toUpperCase() === fSt));
+            const _f0 = String(window._stFilter || ''); const _f1 = ({ HABIS: 'SELESAI', SUDAH: 'SELESAI' })[_f0] || _f0; const fSt = ['SEDANG', 'SELESAI', 'BLOKIR'].includes(_f1) ? _f1 : '';
+            const cocokSt = p => !fSt || grup(p) === fSt;
             const filtered = base.filter(cocokSt).filter(p => !term || [p.username, p.nama, p.kelas, p.ruang].some(v => String(v || '').toLowerCase().includes(term))).sort(sorters[mode] || sorters['nama-asc']);
             const h = document.getElementById('st-hitung'); if (h) h.textContent = filtered.length + ' dari ' + base.length + ' siswa';
             const cb = document.getElementById('st-chips');
             if (cb) {
-                const hitung = v => v === '' ? base.length : window._stRuang ? base.filter(p => grup(p) === v).length : (v === 'BLOKIR' ? base.filter(p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR').length : (['SEDANG', 'HABIS', 'SUDAH', 'SISA'].includes(v) ? base.filter(p => ls(p) === v).length : base.filter(p => String(p.kehadiran || '').toUpperCase() === v).length));
-                cb.innerHTML = (window._stRuang ? [['', 'Semua'], ['SEDANG', 'Sedang Mengerjakan'], ['SELESAI', 'Tes Selesai'], ['BLOKIR', 'Terblokir']] : [['', 'Semua'], ['SEDANG', 'Sedang Login'], ['HABIS', 'Waktu Habis'], ['SUDAH', 'Sudah Login 1x'], ['SISA', 'Sisa Status'], ['SAKIT', 'Sakit'], ['IZIN', 'Izin'], ['ALPA', 'Alpa'], ['BLOKIR', 'Terblokir']]).map(([v, lb]) => `<button onclick="window._stFilter='${v}'; window.renderStatusSiswa()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${fSt === v ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}">${lb} (${hitung(v)})</button>`).join('');
+                const hitung = v => v === '' ? base.length : base.filter(p => grup(p) === v).length;
+                cb.innerHTML = [['', 'Semua'], ['SEDANG', 'Sedang Mengerjakan'], ['SELESAI', 'Tes Selesai'], ['BLOKIR', 'Terblokir']].map(([v, lb]) => `<button onclick="window._stFilter='${v}'; window.renderStatusSiswa()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${fSt === v ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}">${lb} (${hitung(v)})</button>`).join('') + '<button onclick="window.mulaiPantauStatus()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-sky-300 hover:bg-slate-700 transition"><i class="fa-solid fa-rotate mr-1"></i> Segarkan</button>';
             }
             let html = '';
-            if (base.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-emerald-400 font-bold text-[11px]">${window._stRuang ? 'Belum ada siswa yang sedang mengerjakan, selesai, atau terblokir.' : 'Tidak ada siswa yang terblokir, sedang login, atau terkunci (sudah login 1x).'}</div>`; }
+            if (base.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-emerald-400 font-bold text-[11px]">Belum ada siswa yang sedang mengerjakan, selesai, atau terblokir.</div>`; }
             else if (filtered.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-slate-500 font-medium text-[11px]">Tidak ada siswa yang cocok dengan pencarian.</div>`; }
             else {
                 html = `<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3">Username</th><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3 text-center">Ruang</th><th class="p-3 text-center">Status</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody class="divide-y divide-slate-800">`;
@@ -2809,7 +2810,7 @@
                     else if (ls(p) === 'HABIS') statusBadge = '<span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-[9px] font-bold uppercase tracking-widest">WAKTU HABIS (SESI TERBUKA)</span>';
                     else if (ls(p) === 'SUDAH') statusBadge = '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">SUDAH LOGIN 1x (TERKUNCI)</span>';
                     else if (ls(p) === 'SISA') statusBadge = '<span class="px-2 py-0.5 bg-slate-500/30 text-slate-300 rounded text-[9px] font-bold uppercase tracking-widest">SISA STATUS (BELUM LOGIN)</span>';
-                    if (window._stRuang) { const g = grup(p); statusBadge = g === 'BLOKIR' ? '<span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded text-[9px] font-bold uppercase tracking-widest">TERBLOKIR</span>' : (g === 'SEDANG' ? '<span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-[9px] font-bold uppercase tracking-widest animate-pulse">SEDANG MENGERJAKAN</span>' : '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">TES SELESAI</span>'); }
+                    { const g = grup(p); statusBadge = g === 'BLOKIR' ? '<span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded text-[9px] font-bold uppercase tracking-widest">TERBLOKIR</span>' : (g === 'SEDANG' ? '<span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-[9px] font-bold uppercase tracking-widest animate-pulse">SEDANG MENGERJAKAN</span>' : '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">TES SELESAI</span>'); }
                     html += `<tr><td class="p-3 font-mono text-indigo-300 font-bold tracking-wide">${E(p.username)}</td><td class="p-3 text-white font-semibold tracking-tight">${E(p.nama)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.kelas)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.ruang || '-')}</td><td class="p-3 text-center">${statusBadge}</td><td class="p-3 text-center"><button onclick="window.resetAkunSiswa('${E(p.username)}')" class="px-2.5 py-1 bg-amber-500/20 text-amber-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition shadow"><i class="fa-solid fa-rotate-right mr-1"></i> Reset</button> ${window.tombolBlokir(p)}</td></tr>`;
                 });
                 html += `</tbody></table></div></div>`;
@@ -2817,6 +2818,43 @@
             elem.innerHTML = html;
         };
 
+        /* PERBAIKAN: ambil status SEBENARNYA (cbt_status_*) dari server saat menu dibuka & tiap 60 dtk. Pengawas hanya mengambil siswa ruangnya. */
+        /* pengawas: ambil daftar siswa RUANGNYA saja (tanpa password) lewat fungsi database cbt_get_peserta_ruang, lalu gabungkan ke data perangkat */
+        window.muatPesertaRuang = async function(r) {
+            if (!r || !window.cloudOn()) return false;
+            try {
+                const res = await window.supabaseClient.rpc('cbt_get_peserta_ruang', { p_ruang: r });
+                if (res.error || !Array.isArray(res.data)) return false;
+                const idx = new Map(window.appData.peserta.map((p, i) => [String(p.username), i]));
+                res.data.forEach(x => {
+                    const i = idx.get(String(x.username));
+                    if (i === undefined) window.appData.peserta.push({ username: x.username, nama: x.nama, kelas: x.kelas, ruang: x.ruang });
+                    else Object.assign(window.appData.peserta[i], { nama: x.nama, kelas: x.kelas, ruang: x.ruang });
+                });
+                return true;
+            } catch (e) { return false; }
+        };
+        window.segarkanStatusMenu = async function() {
+            if (!window.cloudOn()) return true;
+            const arr = window._stRuang ? window.appData.peserta.filter(p => p.ruang === window._stRuang) : window.appData.peserta;
+            let rows;
+            if (window._stRuang) {
+                rows = []; const keys = arr.map(p => 'cbt_status_' + p.username);
+                for (let i = 0; i < keys.length; i += 200) {
+                    const r = await window.supabaseClient.from('cbt_panesa_data').select('key,value').in('key', keys.slice(i, i + 200));
+                    if (r.error || !Array.isArray(r.data)) return false; rows.push(...r.data);
+                }
+            } else { rows = await window.fetchAllStatusRows(); if (!rows) return false; }
+            window.applyStatusMap(arr, window.buildStatusMap(rows), true);
+            try { localStorage.setItem('cbt_data_peserta', JSON.stringify(window.appData.peserta)); } catch (e) {}
+            return true;
+        };
+        window.mulaiPantauStatus = function() {
+            if (window._stTimer) { clearInterval(window._stTimer); window._stTimer = null; }
+            const jalan = async (awal) => { let ok = false; try { if (awal && window._stRuang) await window.muatPesertaRuang(window._stRuang); ok = await window.segarkanStatusMenu(); } catch (e) {} if (ok && window.currentRoute === 'blokir') window.renderStatusSiswa(); else if (!ok) window.showNotification('Gagal mengambil status terbaru. Periksa koneksi.'); };
+            jalan(true);
+            window._stTimer = setInterval(() => { if (window.currentRoute !== 'blokir') { clearInterval(window._stTimer); window._stTimer = null; return; } if (document.hidden) return; jalan(); }, 60000);
+        };
         window.resetAkunSiswa = async function(username) {
             if (window.appData.peserta.some(p => p.username === username)) {
                 const pernahTidakHadir = window.tidakHadir(window.appData.peserta.find(p => p.username === username));
@@ -2848,6 +2886,7 @@
             </div>
             <div id="st-chips" class="flex flex-wrap gap-2 mb-2"></div><div class="mb-3 text-[10px] text-slate-500 leading-relaxed"><b class="text-emerald-400">Sedang mengerjakan</b>: sesi ujian sedang berjalan. <b class="text-sky-300">Tes selesai</b>: siswa sudah selesai atau keluar. <b class="text-red-400">Terblokir</b>: akun diblokir karena pelanggaran atau oleh pengawas.</div><div id="blokir-list-container"></div>`;
             window.renderStatusSiswa();
+            window.mulaiPantauStatus();
             window.tutupSesiKedaluwarsa().then(n => { if (n && window.currentRoute === 'blokir' && window._stRuang) window.renderStatusSiswa(); }).catch(() => {});
         };
         window.resetLoginRuang = function() {
@@ -4693,7 +4732,7 @@
         };
         window.blokirSiswa = function(username) {
             const p = window.appData.peserta.find(x => String(x.username) === String(username)); if (!p) return;
-            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 1 menit).`, async () => {
+            window.showConfirm(`Blokir ${p.nama} (${p.kelas})? Jika sedang ujian, siswa otomatis dikeluarkan (maksimal sekitar 2 menit).`, async () => {
                 const alasan = (prompt('Alasan blokir (opsional, misalnya: ribut / mencontek):', '') || '').trim();
                 await window.saveSiswaStatus(p.username, { status_blokir: 'BLOKIR', alasan_blokir: alasan || 'Diblokir oleh admin' });
                 window.showNotification(`${p.nama} diblokir.`);
