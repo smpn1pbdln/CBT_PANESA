@@ -4,7 +4,7 @@
    - Permintaan ke Supabase & selain GET: TIDAK PERNAH di-cache (data ujian selalu langsung ke server)
    Ubah nilai CACHE_VERSION setiap kali Anda memperbarui index.html agar cache lama dibersihkan. */
 
-const CACHE_VERSION = 'v26';
+const CACHE_VERSION = 'v27';
 const CACHE_NAME = 'cbt-panesa-' + CACHE_VERSION;
 
 const CORE_FILES = [
