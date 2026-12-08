@@ -2257,8 +2257,13 @@
         };
 
         window.downloadExcelTemplatePeserta = function() {
-            const data = [{ username: "101", nama: "Siswa Contoh", tingkat: "7", kelas: "7A", ruang: "Ruang 01" }];
-            const ws = XLSX.utils.json_to_sheet(data); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Template"); XLSX.writeFile(wb, "Template_Peserta.xlsx");
+            const data = [{ username: "101", nama: "Siswa Contoh", tingkat: "7", kelas: "7A", ruang: "Ruang 01", password: "ABC123", status: "Aktif" }];
+            const ws = XLSX.utils.json_to_sheet(data); ws['!cols'] = [{ wch: 14 }, { wch: 30 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 14 }, { wch: 9 }];
+            const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Template");
+            const petunjuk = [['Kolom', 'Keterangan'], ['username', 'Nomor peserta (wajib, unik)'], ['nama', 'Nama siswa (wajib)'], ['tingkat', 'Contoh: 7, 8, 9'], ['kelas', 'Contoh: 7A'], ['ruang', 'Contoh: Ruang 01 (harus sama dengan ruang pengawas)'],
+                ['password', 'Opsional. Kosong: siswa baru dibuatkan password acak; siswa lama tetap memakai password lamanya'], ['status', 'Opsional: Aktif atau Blokir. Kosong: status tidak diubah']];
+            const wsP = XLSX.utils.aoa_to_sheet(petunjuk); wsP['!cols'] = [{ wch: 12 }, { wch: 90 }]; XLSX.utils.book_append_sheet(wb, wsP, "Petunjuk");
+            XLSX.writeFile(wb, "Template_Peserta.xlsx");
         };
 
         window.handleExcelImportPeserta = function(e) {
@@ -2267,20 +2272,25 @@
                 try {
                     const data = new Uint8Array(evt.target.result); const workbook = XLSX.read(data, {type: 'array'});
                     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-                    let count = 0;
+                    let count = 0; const daftarStatus = [];
                     for(let r of rows) {
                         const rowData = {}; for (let key in r) rowData[key.toLowerCase().trim()] = r[key];
                         const username = String(rowData.username||'').trim();
                         const nama = String(rowData.nama||'').trim();
                         if (!username || !nama) continue;
                         const existingIdx = window.appData.peserta.findIndex(p => p.username === username);
+                        const sudahBlokir = existingIdx > -1 && String(window.appData.peserta[existingIdx].status_blokir || '').toUpperCase() === 'BLOKIR';
+                        const stFile = String(rowData.status || '').trim().toLowerCase();
+                        const pwFile = (rowData.password !== undefined && String(rowData.password).trim() !== '') ? String(rowData.password).trim() : '';
+                        const pwLama = existingIdx > -1 ? String(window.appData.peserta[existingIdx].password || '') : '';
+                        if (stFile === 'blokir' || stFile === 'aktif') daftarStatus.push([username, stFile, sudahBlokir]);
                         const newData = {
                             username, nama,
                             tingkat: String(rowData.tingkat||'7').trim(),
                             kelas: String(rowData.kelas||'7A').toUpperCase().trim(),
                             ruang: window.normRuang(String(rowData.ruang||'Ruang 01').trim()),
-                            password: rowData.password ? String(rowData.password) : window.generateRandomPassword(),
-                            status_blokir: 'AKTIF'
+                            password: pwFile || pwLama || window.generateRandomPassword(), /* siswa lama tanpa kolom password: password lama dipertahankan */
+                            status_blokir: stFile === 'blokir' ? 'BLOKIR' : ((sudahBlokir && stFile !== 'aktif') ? 'BLOKIR' : 'AKTIF')
                         };
                         if (existingIdx > -1) { window.appData.peserta[existingIdx] = { ...window.appData.peserta[existingIdx], ...newData }; }
                         else { window.appData.peserta.push({ id: window.generateId(), ...newData }); }
@@ -2288,6 +2298,13 @@
                     }
                     if (count > 0) {
                         await window.saveLocalData('peserta');
+                        /* kolom status: simpan ke baris status asli (cbt_status_*), karena di situlah blokir dibaca saat login & di menu Status */
+                        for (const [u, st, lamaBlokir] of daftarStatus) {
+                            try {
+                                if (st === 'blokir') await window.saveSiswaStatus(u, { status_blokir: 'BLOKIR', alasan_blokir: 'Diblokir lewat file import' });
+                                else if (st === 'aktif' && lamaBlokir) await window.saveSiswaStatus(u, { status_blokir: 'AKTIF', alasan_blokir: '' });
+                            } catch (e) {}
+                        }
                         window.showNotification(`Berhasil import ${count} data siswa!`);
                         window.loadDatabasePeserta(window.currentFilterTingkat);
                     } else { window.showNotification('Format file Excel tidak sesuai!'); }
