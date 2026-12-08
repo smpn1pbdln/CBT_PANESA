@@ -1424,6 +1424,17 @@
                 ? `<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800 mb-8"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3 text-center">Jam Ke</th><th class="p-3">Tingkat</th><th class="p-3">Mata Pelajaran</th><th class="p-3 text-center">Token</th><th class="p-3 text-center">Durasi</th></tr></thead><tbody class="divide-y divide-slate-800">${jadwalRows}</tbody></table></div></div>`
                 : `<div class="glass-card-dark p-5 rounded-2xl border border-slate-800 text-center text-slate-500 text-[11px] font-medium mb-8">Tidak ada jadwal aktif untuk hari ini.</div>`);
 
+            // Shift hari ini (Pagi / Siang): jumlah peserta per shift, mengikuti pengaturan shift (batas ruang & jam) di Pengaturan
+            const shiftHtml = (() => {
+                const sekarang = new Date(), cfg = window.getShiftCfg();
+                if (sekarang.getDay() === 0) return `<div class="glass-card-dark p-4 rounded-2xl border border-slate-800 text-center text-slate-500 text-[11px] font-medium mb-8">Hari Minggu: tidak ada shift ujian.</div>`;
+                const g = { Pagi: { n: 0, ruang: new Set() }, Siang: { n: 0, ruang: new Set() } }; let tanpaRuang = 0;
+                window.appData.peserta.forEach(p => { const sh = window.shiftUntukRuang(p.ruang, sekarang); if (!sh) { tanpaRuang++; return; } g[sh.nama].n++; g[sh.nama].ruang.add(window.nomorRuang(p.ruang)); });
+                const rentang = set => { const a = [...set].sort((x, y) => x - y), out = []; for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? a[i] + '–' + a[j] : String(a[i])); i = j; } return out.length ? 'Ruang ' + out.join(', ') : 'Belum ada ruang'; };
+                const kartu = (nama, ikon, warna, jam) => `<div class="glass-card-dark p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Shift ${nama} <span class="normal-case tracking-normal text-slate-500">(${jam[0]}–${jam[1]})</span></p><h3 class="text-2xl font-black text-${warna}-400 font-heading mt-1">${g[nama].n} <span class="text-[11px] font-bold text-slate-400">peserta</span></h3><p class="text-[10px] text-slate-500 mt-1">${g[nama].ruang.size} ruang &bull; ${rentang(g[nama].ruang)}</p></div><div class="w-12 h-12 bg-${warna}-500/10 text-${warna}-400 rounded-xl flex items-center justify-center text-xl"><i class="fa-solid ${ikon}"></i></div></div>`;
+                return `<h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Shift Ujian Hari Ini <span class="text-emerald-400 normal-case tracking-normal">(${window.NAMA_HARI[sekarang.getDay()]})</span></h2><div class="grid grid-cols-1 sm:grid-cols-2 gap-4 ${tanpaRuang ? 'mb-2' : 'mb-8'}">${kartu('Pagi', 'fa-sun', 'amber', cfg.pagi)}${kartu('Siang', 'fa-cloud-sun', 'sky', cfg.siang)}</div>` + (tanpaRuang ? `<p class="text-[10px] text-slate-500 mb-8">${tanpaRuang} peserta belum punya ruang yang valid, sehingga belum masuk shift.</p>` : '');
+            })();
+
             container.innerHTML = `
                 <div class="mb-6"><h1 class="text-2xl font-black text-white font-heading tracking-tight">Dashboard Utama</h1><p class="text-[11px] text-slate-400 mt-1 tracking-wide">Ringkasan Sistem Ujian CBT Panesa</p></div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -1432,14 +1443,15 @@
                     <div class="glass-card-dark p-5 rounded-2xl border border-slate-800 flex items-center justify-between"><div><p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Siswa Selesai</p><h3 class="text-2xl font-black text-emerald-400 font-heading mt-1">${siswaSelesai}</h3></div><div class="w-12 h-12 bg-emerald-500/10 text-emerald-400 rounded-xl flex items-center justify-center text-xl"><i class="fa-solid fa-user-check"></i></div></div>
                 </div>
 
+                ${shiftHtml}
                 ${jadwalHariIniHtml}
                 <h2 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3">Kehadiran, Ketidakhadiran & Pelanggaran</h2>
                 ${kontrolHtml}
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     ${miniCard('Hadir', jmlHadir, 'emerald')}
-                    ${miniCard('Sakit', jmlSakit, 'amber', "window.bukaStatus('SAKIT')")}
-                    ${miniCard('Izin', jmlIzin, 'sky', "window.bukaStatus('IZIN')")}
-                    ${miniCard('Alpa', jmlAlpa, 'slate', "window.bukaStatus('ALPA')")}
+                    ${miniCard('Sakit', jmlSakit, 'amber')}
+                    ${miniCard('Izin', jmlIzin, 'sky')}
+                    ${miniCard('Alpa', jmlAlpa, 'slate')}
                     ${miniCard('Terblokir', siswaBlokir.length, 'red', "window.bukaStatus('BLOKIR')")}
                 </div>
                 ${siswaBlokir.length ? `<p class="text-[10px] text-red-400/80 mt-3"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${namaBlokir}</p>` : ''}
