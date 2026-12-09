@@ -682,6 +682,12 @@
             if (window.violationCount >= 3) { window._alasanBlokir = 'Terdeteksi pelanggaran ujian berkali-kali (' + reason + ').'; window.blockStudentDueToViolation(); }
             else window.showNotification(`⚠️ PERINGATAN PELANGGARAN ke-${window.violationCount} dari 2 (${reason})! Pelanggaran berikutnya akan langsung memblokir akun dan mengeluarkan Anda dari ujian!`);
         };
+        /* Saat ujian: ketukan pada gambar/tautan di dalam soal tidak boleh membuka apa pun (halaman baru / penampil gambar membuat siswa terdeteksi keluar dari ujian) */
+        ['click', 'auxclick', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, function(e) {
+            if (!(window.isExamActive && window.currentUser && window.currentUser.role === 'siswa')) return;
+            const t = e.target; if (t && t.closest && (t.closest('a, area') || (t.tagName === 'IMG' && t.closest('.isi-soal')))) { e.preventDefault(); e.stopPropagation(); }
+        }, true));
+        (function() { const _wo = window.open; window.open = function() { if (window.isExamActive && window.currentUser && window.currentUser.role === 'siswa') return null; return _wo.apply(window, arguments); }; })();
         window.addEventListener('blur', function() { window.registerViolation('meninggalkan halaman ujian'); });
         document.addEventListener('fullscreenchange', function() { if (!document.fullscreenElement && window.fullscreenWasEntered) window.registerViolation('keluar layar penuh'); });
         ['copy','cut','paste','dragstart','contextmenu'].forEach(ev => document.addEventListener(ev, function(e) {
@@ -722,7 +728,17 @@
         /* Isi soal (semua jenis): judul/teks (mis. ayat Al-Qur'an) -> 1 baris kosong -> pertanyaan. Baris baru pada pertanyaan dipertahankan */
         /* PERBAIKAN: gambar soal dari imgbb/Drive sering terbungkus tautan <a href>. Mengetuk gambar lalu membawa siswa keluar dari halaman ujian (terblokir).
            Semua tag <a> dibuang (isinya tetap tampil), gambar dibuat tidak dapat diklik/ditahan. */
-        window.bersihkanTautan = function(html) { return String(html == null ? '' : html).replace(/<a\b[^>]*>/gi, '').replace(/<\/a\s*>/gi, ''); };
+        window.bersihkanTautan = function(html) {
+            /* Pengamanan penuh isi soal: buang tautan/peta gambar/frame, atribut klik (onclick dll), href, target; gambar tidak bisa diseret */
+            let h = String(html == null ? '' : html);
+            h = h.replace(/<(script|iframe|object|embed|form|link|meta)\b[\s\S]*?(<\/\1\s*>|$)/gi, '');
+            h = h.replace(/<\/?(a|area|map)\b[^>]*>/gi, '');
+            h = h.replace(/<([a-z][a-z0-9]*)\b([^>]*)>/gi, function(m, tag, attrs) {
+                let a = attrs.replace(/\s+(on[a-z]+|target|usemap|href|ping|download)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\s*\/?\s*$/, '');
+                return '<' + tag + a + (tag.toLowerCase() === 'img' ? ' draggable="false"' : '') + '>';
+            });
+            return h;
+        };
         window.isiSoalHtml = function(q) {
             if (!q) return '';
             const judul = String(q.judul || '').trim();
@@ -894,7 +910,10 @@
             if (selectRuang) selectRuang.innerHTML = window.populateRuangOptions();
             window.populatePengawasOptions();
 
-            document.getElementById('loading-overlay').classList.add('hidden');
+            { /* Layar sambutan tampil minimal 3,5 detik agar kalimatnya sempat dibaca, lalu memudar */
+                const _ov = document.getElementById('loading-overlay'), _sisa = Math.max(0, 3500 - (Date.now() - (window._loadMulai || Date.now())));
+                setTimeout(() => { _ov.style.transition = 'opacity .6s'; _ov.style.opacity = '0'; setTimeout(() => _ov.classList.add('hidden'), 600); }, _sisa);
+            }
             window.updateLogoDisplay();
             window.updateAppHeaderTitles();
             if (window.cloudWarn) setTimeout(() => window.showNotification('⚠️ ' + window.cloudWarn), 500);
@@ -5181,7 +5200,8 @@ body.menu-kiri-tengah #mobile-header > div { border-left: 0; padding-left: 0; }
 </head>
 
 <body class="glow-bg min-h-screen flex flex-col justify-between">
-    <div id="loading-overlay" class="fixed inset-0 z-[200] bg-[#0b0f19] flex flex-col items-center justify-center"><div class="loader-ring mb-6"><div></div><div></div><div></div><div></div></div><h2 class="text-sm font-black text-indigo-400 uppercase tracking-widest font-heading">Memuat Sistem...</h2></div>
+    <div id="loading-overlay" class="fixed inset-0 z-[200] bg-[#0b0f19] flex flex-col items-center justify-center"><div class="loader-ring mb-6"><div></div><div></div><div></div><div></div></div><div role="status" aria-live="polite" class="px-6 text-center" style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;"><p style="font-size:1.6rem;line-height:1.35;font-weight:700;color:#ffffff;margin:0 0 .5rem;">Sabar, Jangan Panik...</p><p style="font-size:1.35rem;line-height:1.4;font-weight:700;color:#fde047;margin:0;">Cukup 1x Klik ya ^_^</p></div></div>
+    <script>window._loadMulai = Date.now();</script>
 
     <div id="app-container" class="flex-1 flex flex-col h-screen overflow-hidden relative z-10">
         <!-- LOGIN VIEW -->
