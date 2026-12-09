@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>CBT Panesa - SMP Negeri 1 Pabedilan</title>
+    <meta name="claude:search" content="Aplikasi ujian berbasis komputer (CBT) bernama Panesa untuk sekolah menengah pertama. Memuat halaman login, pengelolaan ujian dan soal, serta ekspor data ke Excel. Tampilan gelap dengan nuansa modern.">
     
     <!-- PWA & ICON SETTINGS -->
     <meta name="theme-color" content="#0b0f19">
@@ -438,7 +439,7 @@
             return window._pullInflight;
         };
         /* ===== PATCH v5: status siswa disimpan PER SISWA (cbt_status_<username>) agar tidak saling menimpa ===== */
-        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel'];
+        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'kehadiran_at', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel'];
         /* PERBAIKAN: 'sudah login 1x' hanya berlaku bila siswa SUDAH memulai ujian / punya hasil, dan hanya pada hari yang sama. */
         window.loginBelumMulai = function(st, username) {
             if (!st || !st.sudah_login) return true;
@@ -508,6 +509,7 @@
             return arr;
         };
         window.saveSiswaStatus = async function(username, fields) {
+            if (fields && fields.kehadiran !== undefined && fields.kehadiran_at === undefined) fields = Object.assign({}, fields, { kehadiran_at: String(fields.kehadiran).toUpperCase() === 'HADIR' ? null : Date.now() });
             const p = window.appData.peserta.find(x => x.username === username);
             if (p) Object.assign(p, fields);
             try { localStorage.setItem('cbt_data_peserta', JSON.stringify(window.appData.peserta)); } catch (e) {}
@@ -2826,11 +2828,11 @@
             const _awalHari = new Date(); _awalHari.setHours(0, 0, 0, 0);
             const _kemarin = p => !!(p.login_at && Number(p.login_at) < _awalHari.getTime()); // login hari sebelumnya tidak dihitung sebagai 'tes selesai' hari ini
             const _selesai = p => !!(p.selesai_at && Number(p.selesai_at) >= _awalHari.getTime() && Number(p.selesai_at) >= Number(p.login_at || 0)); // sudah kirim jawaban hari ini & belum login lagi sesudahnya
-            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (ls(p) === 'SEDANG' ? 'SEDANG' : (_selesai(p) ? 'SELESAI' : (((ls(p) === 'SUDAH' || ls(p) === 'HABIS') && !_kemarin(p)) ? 'LOGIN1X' : '')));
+            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (window.tidakHadir(p) ? 'TIDAKHADIR' : (ls(p) === 'SEDANG' ? 'SEDANG' : (_selesai(p) ? 'SELESAI' : (((ls(p) === 'SUDAH' || ls(p) === 'HABIS') && !_kemarin(p)) ? 'LOGIN1X' : ''))));
             const rank = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 0 : ({ SEDANG: 1, HABIS: 2, SUDAH: 3, SISA: 4 }[ls(p)] || 5);
             const base = window.appData.peserta.filter(p => (!window._stRuang || p.ruang === window._stRuang) && grup(p)); // admin: semua ruang; pengawas: ruangnya saja
             const sorters = { 'nama-asc': (a, b) => L(a.nama, b.nama), 'kelas-asc': (a, b) => L(a.kelas, b.kelas) || L(a.nama, b.nama), 'status-asc': (a, b) => rank(a) - rank(b) || L(a.nama, b.nama) };
-            const _f0 = String(window._stFilter || ''); const _f1 = ({ HABIS: 'LOGIN1X', SUDAH: 'LOGIN1X' })[_f0] || _f0; const fSt = ['SEDANG', 'LOGIN1X', 'SELESAI', 'BLOKIR'].includes(_f1) ? _f1 : '';
+            const _f0 = String(window._stFilter || ''); const _f1 = ({ HABIS: 'LOGIN1X', SUDAH: 'LOGIN1X' })[_f0] || _f0; const fSt = ['SEDANG', 'LOGIN1X', 'SELESAI', 'BLOKIR', 'TIDAKHADIR'].includes(_f1) ? _f1 : '';
             const cocokSt = p => !fSt || grup(p) === fSt;
             /* SHIFT (Pagi/Siang) hari ini, sesuai pengaturan shift: dihitung dari ruang siswa */
             const shiftOf = p => { try { const sh = window.shiftUntukRuang(p.ruang, new Date()); return sh ? sh.nama : ''; } catch (e) { return ''; } };
@@ -2847,10 +2849,10 @@
                 const _bt = (oc, lb, cls) => `<button onclick="${oc}" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${cls}">${lb}</button>`;
                 const aksiBar = '<div class="basis-full h-0"></div>' + _bt('window.stPilihSemua(true)', '<i class="fa-solid fa-square-check mr-1"></i> Pilih Semua Tampil (' + window._stTerlihat.length + ')', 'bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30')
                     + (_jml ? '<span class="px-2 text-[10px] font-bold text-white self-center">' + _jml + ' dipilih</span>' + _bt("window.stAksiMassal('reset')", '<i class="fa-solid fa-rotate-right mr-1"></i> Reset Terpilih', 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30') + _bt("window.stAksiMassal('blokir')", '<i class="fa-solid fa-ban mr-1"></i> Blokir Terpilih', 'bg-red-500/20 text-red-400 hover:bg-red-500/30') + (_peng ? '' : _bt("window.stAksiMassal('buka')", '<i class="fa-solid fa-unlock mr-1"></i> Buka Blokir Terpilih', 'bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30')) + _bt('window.stBatalPilih()', 'Batal Pilih', 'bg-slate-800 text-slate-300 hover:bg-slate-700') : '');
-                cb.innerHTML = [['', 'Semua'], ['SEDANG', 'Sedang Mengerjakan'], ['LOGIN1X', 'Login 1x'], ['SELESAI', 'Tes Selesai'], ['BLOKIR', 'Terblokir']].map(([v, lb]) => `<button onclick="window._stFilter='${v}'; window.renderStatusSiswa()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${fSt === v ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}">${lb} (${hitung(v)})</button>`).join('') + '<button onclick="window.mulaiPantauStatus()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-sky-300 hover:bg-slate-700 transition"><i class="fa-solid fa-rotate mr-1"></i> Segarkan</button>' + aksiBar;
+                cb.innerHTML = [['', 'Semua'], ['SEDANG', 'Sedang Mengerjakan'], ['LOGIN1X', 'Login 1x'], ['SELESAI', 'Tes Selesai'], ['BLOKIR', 'Terblokir'], ['TIDAKHADIR', 'Tidak Hadir']].map(([v, lb]) => `<button onclick="window._stFilter='${v}'; window.renderStatusSiswa()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition ${fSt === v ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'}">${lb} (${hitung(v)})</button>`).join('') + '<button onclick="window.mulaiPantauStatus()" class="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-sky-300 hover:bg-slate-700 transition"><i class="fa-solid fa-rotate mr-1"></i> Segarkan</button>' + aksiBar;
             }
             let html = '';
-            if (base.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-emerald-400 font-bold text-[11px]">Belum ada siswa yang sedang mengerjakan, login 1x, tes selesai, atau terblokir.</div>`; }
+            if (base.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-emerald-400 font-bold text-[11px]">Belum ada siswa yang sedang mengerjakan, login 1x, tes selesai, terblokir, atau tidak hadir.</div>`; }
             else if (filtered.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-slate-500 font-medium text-[11px]">Tidak ada siswa yang cocok dengan pencarian.</div>`; }
             else {
                 html = `<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3 w-8 text-center"><i class="fa-solid fa-square-check"></i></th><th class="p-3">Username</th><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3 text-center">Ruang</th><th class="p-3 text-center">Status</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody class="divide-y divide-slate-800">`;
@@ -2861,7 +2863,7 @@
                     else if (ls(p) === 'HABIS') statusBadge = '<span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-[9px] font-bold uppercase tracking-widest">WAKTU HABIS (SESI TERBUKA)</span>';
                     else if (ls(p) === 'SUDAH') statusBadge = '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">SUDAH LOGIN 1x (TERKUNCI)</span>';
                     else if (ls(p) === 'SISA') statusBadge = '<span class="px-2 py-0.5 bg-slate-500/30 text-slate-300 rounded text-[9px] font-bold uppercase tracking-widest">SISA STATUS (BELUM LOGIN)</span>';
-                    { const g = grup(p); statusBadge = g === 'BLOKIR' ? '<span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded text-[9px] font-bold uppercase tracking-widest">TERBLOKIR</span>' : (g === 'SEDANG' ? '<span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-[9px] font-bold uppercase tracking-widest animate-pulse">SEDANG MENGERJAKAN</span>' : (g === 'SELESAI' ? '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">TES SELESAI</span>' : '<span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-[9px] font-bold uppercase tracking-widest">LOGIN 1X</span>')); }
+                    { const g = grup(p); statusBadge = g === 'TIDAKHADIR' ? ('<span class="px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded text-[9px] font-bold uppercase tracking-widest">' + ({ SAKIT: 'SAKIT (S)', IZIN: 'IZIN (I)', ALPA: 'ALPA (A)' }[String(p.kehadiran).toUpperCase()] || '') + '</span>') : g === 'BLOKIR' ? '<span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded text-[9px] font-bold uppercase tracking-widest">TERBLOKIR</span>' : (g === 'SEDANG' ? '<span class="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded text-[9px] font-bold uppercase tracking-widest animate-pulse">SEDANG MENGERJAKAN</span>' : (g === 'SELESAI' ? '<span class="px-2 py-0.5 bg-sky-500/20 text-sky-300 rounded text-[9px] font-bold uppercase tracking-widest">TES SELESAI</span>' : '<span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 rounded text-[9px] font-bold uppercase tracking-widest">LOGIN 1X</span>')); }
                     html += `<tr><td class="p-3 text-center">${bisaPilih(p) ? '<input type="checkbox" class="chk-st cursor-pointer accent-indigo-500 w-4 h-4" ' + (window._stPilih.has(String(p.username)) ? 'checked ' : '') + 'onchange="window.stToggle(\'' + E(p.username) + '\', this.checked)">' : '<i class="fa-solid fa-lock text-red-400/60" title="Hanya admin yang dapat membuka"></i>'}</td><td class="p-3 font-mono text-indigo-300 font-bold tracking-wide">${E(p.username)}</td><td class="p-3 text-white font-semibold tracking-tight">${E(p.nama)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.kelas)}</td><td class="p-3 text-center text-slate-300 font-bold">${E(p.ruang || '-')}${shiftOf(p) ? ' <span class="text-[9px] text-amber-300 font-bold">&bull; ' + shiftOf(p) + '</span>' : ''}</td><td class="p-3 text-center">${statusBadge}</td><td class="p-3 text-center"><button onclick="window.resetAkunSiswa('${E(p.username)}')" class="px-2.5 py-1 bg-amber-500/20 text-amber-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition shadow"><i class="fa-solid fa-rotate-right mr-1"></i> Reset</button> ${window.tombolBlokir(p)}</td></tr>`;
                 });
                 html += `</tbody></table></div></div>`;
@@ -2965,9 +2967,62 @@
             try { localStorage.setItem('cbt_data_peserta', JSON.stringify(window.appData.peserta)); } catch (e) {}
             return true;
         };
+
+        /* ===== Kirim otomatis jawaban siswa yang waktunya sudah habis tetapi belum mengumpulkan (HP mati / tab tertutup / terblokir).
+           Memakai progres terakhir di server (cbt_prog_<username>, tertinggal maks. ~90 detik). Dijalankan dari menu Status oleh admin/pengawas. ===== */
+        window.hitungNilaiSoal = function(soalList, answers) {
+            let score = 0, max = 0; answers = answers || {};
+            soalList.forEach(q => {
+                const s = answers[q.id]; const sk = parseInt(q.skor || 2); max += sk;
+                if (q.jenis === 'PGK') {
+                    const kArr = window.kunciList(q.kunci).join(',');
+                    const sArr = (Array.isArray(s) ? s.slice() : []).sort().join(',');
+                    if (kArr === sArr && kArr !== '') score += sk;
+                } else {
+                    if (typeof s === 'string' && s && s.toUpperCase() === String(q.kunci).toUpperCase()) score += sk;
+                }
+            });
+            return max > 0 ? Math.round((score / max) * 100) : 0;
+        };
+        window.kirimOtomatisKedaluwarsa = async function() {
+            if (!window.cloudOn() || window._autoKirimJalan) return 0;
+            window._autoKirimJalan = true; let n = 0;
+            try {
+                const GRACE = 10 * 60 * 1000, now = Date.now(), T = 'cbt_panesa_data';
+                const r = await window.supabaseClient.from(T).select('key,value').like('key', 'cbt_prog_%');
+                const rows = (r.data || []).filter(x => x.value && !x.value.done && x.value.mapel && x.value.endTime && now > Number(x.value.endTime) + GRACE);
+                if (!rows.length) return 0;
+                try { await window.pullCloud(['hasil']); } catch (e) {} // pastikan daftar hasil terbaru sebelum memeriksa duplikat
+                for (const row of rows) {
+                    const nomor = String(row.key).replace('cbt_prog_', ''), sv = row.value;
+                    const pes = (window.appData.peserta || []).find(p => String(p.username) === nomor);
+                    if (!pes || (window._stRuang && pes.ruang !== window._stRuang)) continue;
+                    const mapel = window.MAPEL_ALIAS[sv.mapel] || sv.mapel;
+                    const sudah = (window.appData.hasil || []).some(h => (String(h.username) === nomor || (h.nama === pes.nama && h.kelas === pes.kelas)) && h.mapel === mapel);
+                    if (!sudah) {
+                        let soalList = (window.appData.soal || []).filter(x => String(x.tingkat) === String(pes.tingkat) && x.mapel === mapel);
+                        if (!soalList.length) { try { await window.pullSoalFolder(pes.tingkat, mapel); } catch (e) {} soalList = (window.appData.soal || []).filter(x => String(x.tingkat) === String(pes.tingkat) && x.mapel === mapel); }
+                        if (!soalList.length) continue; // soal tidak ditemukan: tidak bisa dinilai
+                        const hasil = { id: 'auto_' + nomor + '_' + String(mapel).replace(/\s+/g, '_') + '_' + sv.endTime, username: nomor, nama: pes.nama, kelas: pes.kelas, tingkat: pes.tingkat, mapel: mapel, nilai: window.hitungNilaiSoal(soalList, sv.answers), waktu: new Date(Number(sv.endTime)).toISOString(), otomatis: true };
+                        window.appData.hasil.push(hasil);
+                        const ok = await window.saveHasilMerged(hasil);
+                        if (!ok) continue; // belum tersimpan di server: coba lagi pada putaran berikutnya (id tetap sama, tidak dobel)
+                    }
+                    try { await window.tandaiProgresSelesai(nomor); } catch (e) {}
+                    const aktifNyata = pes.status_login === 'AKTIF' && pes.sudah_login && !window.sesiKedaluwarsa(pes) && !(pes.exam_end && Number(pes.exam_end) <= now);
+                    const f = { exam_end: null, selesai_at: Number(sv.endTime), selesai_mapel: mapel };
+                    if (!aktifNyata) Object.assign(f, { status_login: 'OFFLINE', sudah_login: false });
+                    try { await window.saveSiswaStatus(nomor, f); } catch (e) {}
+                    n++;
+                }
+                if (n) window.showNotification(n + ' jawaban siswa dikirim otomatis karena waktu pengerjaan habis.');
+            } catch (e) { console.error('Kirim otomatis gagal', e); }
+            finally { window._autoKirimJalan = false; }
+            return n;
+        };
         window.mulaiPantauStatus = function() {
             if (window._stTimer) { clearInterval(window._stTimer); window._stTimer = null; }
-            const jalan = async (awal) => { let ok = false; try { if (awal && window._stRuang) await window.muatPesertaRuang(window._stRuang); ok = await window.segarkanStatusMenu(); } catch (e) {} if (ok && window.currentRoute === 'blokir') window.renderStatusSiswa(); else if (!ok) window.showNotification('Gagal mengambil status terbaru. Periksa koneksi.'); };
+            const jalan = async (awal) => { let ok = false; try { if (awal && window._stRuang) await window.muatPesertaRuang(window._stRuang); ok = await window.segarkanStatusMenu(); } catch (e) {} if (ok && window.currentRoute === 'blokir') window.renderStatusSiswa(); else if (!ok) window.showNotification('Gagal mengambil status terbaru. Periksa koneksi.'); if (ok) window.kirimOtomatisKedaluwarsa().then(k => { if (k && window.currentRoute === 'blokir') window.renderStatusSiswa(); }).catch(() => {}); };
             jalan(true);
             window._stTimer = setInterval(() => { if (window.currentRoute !== 'blokir') { clearInterval(window._stTimer); window._stTimer = null; return; } if (document.hidden) return; jalan(); }, 60000);
         };
@@ -4189,7 +4244,18 @@
         };
         /* ===== Kehadiran siswa: Sakit / Izin / Alpa tidak bisa login ===== */
         window.KEHADIRAN_LABEL = { SAKIT: 'Sakit', IZIN: 'Izin', ALPA: 'Alpa (tanpa keterangan)' };
-        window.tidakHadir = function(p) { return !!(p && window.KEHADIRAN_LABEL[String(p.kehadiran || '').toUpperCase()]); };
+        /* Masa berlaku: Sakit, Izin, dan Alpa hanya berlaku pada hari status dicatat (hari pelaksanaan); besok siswa otomatis bisa login lagi */
+        window.KEHADIRAN_MAX_HARI = { SAKIT: 1, IZIN: 1, ALPA: 1 };
+        window.tidakHadir = function(p) {
+            if (!p) return false;
+            const k = String(p.kehadiran || '').toUpperCase();
+            if (!window.KEHADIRAN_LABEL[k]) return false;
+            const max = window.KEHADIRAN_MAX_HARI[k] || 0;
+            if (!max) return true;
+            const at = Number(p.kehadiran_at); if (!at) return false; // tanpa cap waktu (data lama): Izin/Alpa dianggap sudah kedaluwarsa
+            const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d1 = new Date(at); d1.setHours(0, 0, 0, 0);
+            return Math.round((d0.getTime() - d1.getTime()) / 86400000) + 1 <= max;
+        };
         window.BULAN_ID = ['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
         window.baIsoTanggal = function(s) { // "04 Desember 2026" -> "2026-12-04"
             const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(String(s || '').trim()); if (!m) return '';
@@ -4216,7 +4282,7 @@
             let list = term.length >= 2 ? window.appData.peserta.filter(p => [p.username, p.nama, p.kelas, p.ruang].some(v => String(v || '').toLowerCase().includes(term))) : window.appData.peserta.filter(p => window.tidakHadir(p));
             const total = list.length; list = list.slice(0, 12);
             if (!list.length) { box.innerHTML = '<div class="text-center text-[11px] text-slate-500 py-6">' + (term.length >= 2 ? 'Tidak ada siswa yang cocok.' : 'Belum ada siswa yang ditandai tidak hadir. Cari nama siswa di kolom atas.') + '</div>'; return; }
-            box.innerHTML = list.map(p => { const cur = String(p.kehadiran || 'HADIR').toUpperCase(); const opt = [['HADIR', 'Hadir'], ['SAKIT', 'Sakit'], ['IZIN', 'Izin'], ['ALPA', 'Alpa']].map(o => `<option value="${o[0]}" ${cur === o[0] ? 'selected' : ''}>${o[1]}</option>`).join(''); return `<div class="flex items-center gap-2 py-2 border-b border-slate-800 last:border-0"><div class="flex-1 min-w-0"><div class="text-white font-semibold text-[12px] truncate">${E(p.nama)}</div><div class="text-[10px] text-slate-400">${E(p.username)} · ${E(p.kelas)} · Ruang ${E(p.ruang || '-')}</div></div><select data-u="${E(p.username)}" onchange="window.setKehadiran(this.dataset.u, this.value)" class="p-2 glass-input rounded-lg text-[11px] bg-slate-900">${opt}</select></div>`; }).join('') + (total > list.length ? '<div class="text-center text-[10px] text-slate-500 pt-2">Menampilkan 12 dari ' + total + ' siswa. Persempit pencarian.</div>' : '');
+            box.innerHTML = list.map(p => { const cur = window.tidakHadir(p) ? String(p.kehadiran).toUpperCase() : 'HADIR'; const opt = [['HADIR', 'Hadir'], ['SAKIT', 'Sakit'], ['IZIN', 'Izin'], ['ALPA', 'Alpa']].map(o => `<option value="${o[0]}" ${cur === o[0] ? 'selected' : ''}>${o[1]}</option>`).join(''); return `<div class="flex items-center gap-2 py-2 border-b border-slate-800 last:border-0"><div class="flex-1 min-w-0"><div class="text-white font-semibold text-[12px] truncate">${E(p.nama)}</div><div class="text-[10px] text-slate-400">${E(p.username)} · ${E(p.kelas)} · Ruang ${E(p.ruang || '-')}</div></div><select data-u="${E(p.username)}" onchange="window.setKehadiran(this.dataset.u, this.value)" class="p-2 glass-input rounded-lg text-[11px] bg-slate-900">${opt}</select></div>`; }).join('') + (total > list.length ? '<div class="text-center text-[10px] text-slate-500 pt-2">Menampilkan 12 dari ' + total + ' siswa. Persempit pencarian.</div>' : '');
         };
         window.openKehadiranModal = function() {
             const old = document.getElementById('kh-overlay'); if (old) old.remove();
@@ -4783,6 +4849,12 @@
             renderCBTExamInterface(); 
         };
 
+/* HP dikunci / tab di belakang saat waktu habis: begitu halaman aktif lagi, langsung kirim otomatis */
+        window.cekWaktuHabis = function() { if (window.isExamActive && window.examEndTime && Date.now() >= window.examEndTime) { try { clearInterval(window.examTimerInterval); } catch (e) {} window.submitFinalAnswers(); } };
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) window.cekWaktuHabis(); });
+        window.addEventListener('pageshow', () => window.cekWaktuHabis());
+        window.addEventListener('focus', () => window.cekWaktuHabis());
+
         function startExamTimer() {
             if (window.examTimerInterval) clearInterval(window.examTimerInterval);
             window.mulaiPantauJadwal();
@@ -4830,6 +4902,7 @@
         };
 
         window.submitFinalAnswers = function() {
+            try { const _m = document.getElementById('app-modal'); if (_m) _m.classList.add('hidden'); } catch (e) {} /* waktu habis saat dialog token terbuka: tutup agar layar 'Ujian Selesai' terlihat */
             window.isExamActive = false; if(window.examTimerInterval) clearInterval(window.examTimerInterval); window.releaseWakeLock();
 
             let score = 0, max = 0;
