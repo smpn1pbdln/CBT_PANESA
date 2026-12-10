@@ -238,7 +238,7 @@
             });
         };
         window.addEventListener('online', () => window.flushPendingHasil());
-        setInterval(() => window.flushPendingHasil(), 60000); setTimeout(() => window.flushPendingHasil(), 6000);
+        setInterval(() => window.flushPendingHasil(), 20000); setTimeout(() => window.flushPendingHasil(), 6000); document.addEventListener('visibilitychange', () => { if (!document.hidden) window.flushPendingHasil(); });
         /* ===== Berita Acara disimpan PER BERITA ACARA (cbt_ba_<id>) agar kiriman antar pengawas tidak saling menimpa ===== */
         window.baCloud = function() { return !!(window.globalSettings.useSupabase && window.supabaseClient); };
         window.getPendingBA = function() { try { return JSON.parse(localStorage.getItem('cbt_ba_pending') || '[]'); } catch (e) { return []; } };
@@ -439,7 +439,7 @@
             return window._pullInflight;
         };
         /* ===== PATCH v5: status siswa disimpan PER SISWA (cbt_status_<username>) agar tidak saling menimpa ===== */
-        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'kehadiran_at', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel', 'blokir_jml', 'blokir_sesi'];
+        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'kehadiran_at', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel', 'blokir_jml', 'blokir_sesi', 'reset_at'];
         /* PERBAIKAN: 'sudah login 1x' hanya berlaku bila siswa SUDAH memulai ujian / punya hasil, dan hanya pada hari yang sama. */
         window.loginBelumMulai = function(st, username) {
             if (!st || !st.sudah_login) return true;
@@ -650,17 +650,20 @@
         window.resumeDariServer = async function() {
             const u = window.currentUser; if (!u) return false;
             let local = null; try { local = JSON.parse(localStorage.getItem(window.examStateKey()) || 'null'); } catch (e) {}
+            const _rec = (window.appData.peserta || []).find(p => String(p.username) === String(u.nomor)), _ra = Number(_rec && _rec.reset_at || 0);
+            if (local && _ra && Number(local.ts || 0) < _ra) { window.clearExamState(); local = null; } // akun sudah di-Reset: progres ujian lama di perangkat ini dibuang
             if (window.baCloud()) {
                 try {
                     const r = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', window.progKey(u.nomor)).maybeSingle();
                     const sv = r.data && r.data.value;
-                    if (sv && !sv.done && sv.mapel && sv.endTime) {
+                    if (sv && !sv.done && sv.mapel && sv.endTime && !(_ra && Number(sv.ts || 0) < _ra)) {
                         const mapel = window.MAPEL_ALIAS[sv.mapel] || sv.mapel;
                         const selesai = (window.appData.hasil || []).some(h => h.nama === u.nama && h.kelas === u.kelas && h.mapel === mapel);
                         if (!selesai && (!local || (sv.ts || 0) > (local.ts || 0))) { sv.mapel = mapel; try { localStorage.setItem(window.examStateKey(), JSON.stringify(sv)); } catch (e) {} local = sv; }
                     }
                 } catch (e) {}
             }
+            if (local && local.mapel) { const _m0 = window.MAPEL_ALIAS[local.mapel] || local.mapel; if ((window.appData.hasil || []).some(h => h.nama === u.nama && h.kelas === u.kelas && h.mapel === _m0)) { window.clearExamState(); local = null; } } // mapel itu sudah selesai
             if (local && local.mapel) { // unduh soal hanya jika belum ada di perangkat ini (hemat waktu saat login ulang setelah reset)
                 const mp = window.MAPEL_ALIAS[local.mapel] || local.mapel;
                 const adaLokal = (window.appData.soal || []).some(s => String(s.tingkat) === String(u.tingkat) && s.mapel === mp);
@@ -1339,6 +1342,7 @@
             try {
                 const st = JSON.parse(localStorage.getItem(window.examStateKey()) || 'null');
                 if (!st || !st.mapel || !st.endTime) return false;
+                { const _u = window.currentUser, _m0 = window.MAPEL_ALIAS[st.mapel] || st.mapel; if (_u && (window.appData.hasil || []).some(h => h.nama === _u.nama && h.kelas === _u.kelas && h.mapel === _m0)) { window.clearExamState(); return false; } } // sudah ada nilainya: jangan diulang
                 const soalList = window.appData.soal.filter(x => String(x.tingkat) === String(window.currentUser.tingkat) && x.mapel === st.mapel);
                 if (!soalList.length) { window.clearExamState(); return false; }
                 window.currentUser.mapel = st.mapel; window.examQuestions = window.seededShuffle(soalList);
@@ -2904,10 +2908,11 @@
             /* MENU PENGAWAS: hanya 3 kelompok -> SEDANG (mengerjakan), SELESAI (tes selesai), BLOKIR (terblokir) */
             const _awalHari = new Date(); _awalHari.setHours(0, 0, 0, 0);
             const _kemarin = p => !!(p.login_at && Number(p.login_at) < _awalHari.getTime()); // login hari sebelumnya tidak dihitung sebagai 'tes selesai' hari ini
-            const _selesai = p => !!(p.selesai_at && Number(p.selesai_at) >= _awalHari.getTime() && Number(p.selesai_at) >= Number(p.login_at || 0)); // sudah kirim jawaban hari ini & belum login lagi sesudahnya
+            const _selesai = p => !!(p.selesai_at && Number(p.selesai_at) >= _awalHari.getTime() && Number(p.selesai_at) >= Number(p.login_at || 0) && !(p.exam_end && Number(p.exam_end) > Date.now())); // sudah kirim jawaban hari ini & belum login lagi sesudahnya
             /* SEDANG = sudah masuk ke soal dan mengerjakan (ujian_mulai). LOGIN1X = sudah login tetapi BELUM masuk ke soal (error/macet) atau sesinya habis tanpa kirim: harus di-Reset. */
-            const _mulai = p => !!(p.ujian_mulai || (p.exam_end && Number(p.exam_end) > Date.now()));
-            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (window.tidakHadir(p) ? 'TIDAKHADIR' : ((ls(p) === 'SEDANG' && _mulai(p)) ? 'SEDANG' : (_selesai(p) ? 'SELESAI' : (((ls(p) === 'SEDANG' || ls(p) === 'SUDAH' || ls(p) === 'HABIS') && !_kemarin(p)) ? 'LOGIN1X' : ''))));
+            const _live = p => !!(p.exam_end && Number(p.exam_end) > Date.now()); // ada ujian yang waktunya masih berjalan
+            const _mulai = p => !!(p.ujian_mulai || _live(p));
+            const grup = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 'BLOKIR' : (window.tidakHadir(p) ? 'TIDAKHADIR' : ((_live(p) || (ls(p) === 'SEDANG' && _mulai(p))) ? 'SEDANG' : (_selesai(p) ? 'SELESAI' : (((ls(p) === 'SEDANG' || ls(p) === 'SUDAH' || ls(p) === 'HABIS') && !_kemarin(p)) ? 'LOGIN1X' : ''))));
             const rank = p => String(p.status_blokir || '').toUpperCase() === 'BLOKIR' ? 0 : ({ SEDANG: 1, HABIS: 2, SUDAH: 3, SISA: 4 }[ls(p)] || 5);
             const scope = window.appData.peserta.filter(p => !window._stRuang || p.ruang === window._stRuang); // semua siswa dalam cakupan (admin: semua ruang; pengawas: ruangnya saja)
             const base = scope.filter(p => grup(p));
@@ -3036,6 +3041,7 @@
             if (!target.length) return window.showNotification('Tidak ada siswa terpilih yang dapat diproses untuk aksi ini.');
             window.showConfirm(pesan, async () => {
                 const f = Object.assign({}, fields);
+                if (jenis === 'reset') { f.exam_end = null; f.reset_at = Date.now(); target.forEach(u => { try { window.tandaiProgresSelesai(u); } catch (e) {} }); }
                 if (jenis === 'blokir') { const alasan = (prompt('Alasan blokir (opsional, misalnya: ribut / mencontek):', '') || '').trim(); f.alasan_blokir = alasan || (pengawas ? 'Diblokir oleh pengawas' : 'Diblokir oleh admin'); }
                 try { const n = await window.simpanStatusMassal(target, f); window._stPilih = new Set(); window.showNotification(n + selesaiMsg); }
                 catch (e) { window.showNotification('Gagal menyimpan ke server. Periksa koneksi lalu coba lagi.'); }
@@ -3079,9 +3085,9 @@
             if (!window.cloudOn() || window._autoKirimJalan) return 0;
             window._autoKirimJalan = true; let n = 0;
             try {
-                const GRACE = 10 * 60 * 1000, now = Date.now(), T = 'cbt_panesa_data';
-                if (now - (window._autoKirimTs || 0) < 300000) return 0; window._autoKirimTs = now; // paling sering 1x per 5 menit
-                const r = await window.supabaseClient.from(T).select('key,d:value->>done,e:value->>endTime').like('key', 'cbt_prog_%').lt('value->>endTime', String(now - GRACE)); // hanya metadata baris yang waktunya sudah lewat
+                const GRACE = 5 * 60 * 1000, MAXUMUR = 12 * 3600 * 1000, now = Date.now(), T = 'cbt_panesa_data'; // nilai masuk maks. ~8 menit setelah waktu habis; sesi lebih lama dari 12 jam tidak direkap diam-diam
+                if (now - (window._autoKirimTs || 0) < 150000) return 0; window._autoKirimTs = now; // paling sering 1x per 2,5 menit
+                const r = await window.supabaseClient.from(T).select('key,d:value->>done,e:value->>endTime').like('key', 'cbt_prog_%').lt('value->>endTime', String(now - GRACE)).gt('value->>endTime', String(now - MAXUMUR)).or('value->>done.is.null,value->>done.neq.true'); // hanya metadata baris yang waktunya sudah lewat
                 const rows = [];
                 for (const x of (r.data || []).filter(x => x.d !== 'true' && x.e)) { // jawaban lengkap diunduh hanya untuk kandidat nyata
                     const f = await window.supabaseClient.from(T).select('key,value').eq('key', x.key).maybeSingle();
@@ -3105,10 +3111,14 @@
                         if (!ok) continue; // belum tersimpan di server: coba lagi pada putaran berikutnya (id tetap sama, tidak dobel)
                     }
                     try { await window.tandaiProgresSelesai(nomor); } catch (e) {}
-                    const aktifNyata = pes.status_login === 'AKTIF' && pes.sudah_login && !window.sesiKedaluwarsa(pes) && !(pes.exam_end && Number(pes.exam_end) <= now);
-                    const f = { exam_end: null, selesai_at: Number(sv.endTime), selesai_mapel: mapel };
-                    if (!aktifNyata) Object.assign(f, { status_login: 'OFFLINE', sudah_login: false });
-                    try { await window.saveSiswaStatus(nomor, f); } catch (e) {}
+                    if (sudah) continue; // nilai sudah ada (siswa sudah mengumpulkan sendiri): cukup tutup progres lama, jangan ubah status siswa
+                    const sesiLain = !!(pes.exam_end && Number(pes.exam_end) > now) || Number(pes.login_at || 0) > Number(sv.endTime); // siswa sudah login/mulai ujian lain (mis. sesi berikutnya)
+                    if (!sesiLain) {
+                        const aktifNyata = pes.status_login === 'AKTIF' && pes.sudah_login && !window.sesiKedaluwarsa(pes) && !(pes.exam_end && Number(pes.exam_end) <= now);
+                        const f = { exam_end: null, ujian_mulai: false, selesai_at: Math.min(Number(sv.endTime), now), selesai_mapel: mapel };
+                        if (!aktifNyata) Object.assign(f, { status_login: 'OFFLINE', sudah_login: false });
+                        try { await window.saveSiswaStatus(nomor, f); } catch (e) {}
+                    }
                     n++;
                 }
                 if (n) window.showNotification(n + ' jawaban siswa dikirim otomatis karena waktu pengerjaan habis.');
@@ -3116,6 +3126,10 @@
             finally { window._autoKirimJalan = false; }
             return n;
         };
+        setInterval(() => {
+            const u = window.currentUser; if (!u || u.role === 'siswa' || document.hidden) return;
+            window.kirimOtomatisKedaluwarsa().then(k => { if (k && window.currentRoute === 'blokir') window.renderStatusSiswa(); }).catch(() => {});
+        }, 180000);
         window.mulaiPantauStatus = function() {
             if (window._stTimer) { clearInterval(window._stTimer); window._stTimer = null; }
             const jalan = async (awal) => { let ok = false; try { if (awal && window._stRuang) await window.muatPesertaRuang(window._stRuang); ok = await window.segarkanStatusMenu(); } catch (e) {} if (ok && window.currentRoute === 'blokir') window.renderStatusSiswa(); else if (!ok) window.showNotification('Gagal mengambil status terbaru. Periksa koneksi.'); if (ok) window.kirimOtomatisKedaluwarsa().then(k => { if (k && window.currentRoute === 'blokir') window.renderStatusSiswa(); }).catch(() => {}); };
@@ -3138,7 +3152,8 @@
             { const _pp = window.appData.peserta.find(p => String(p.username) === String(username)); if (window.dikunciAdmin(_pp)) return window.showNotification(window.pesanHubungiAdmin(_pp)); }
             if (window.appData.peserta.some(p => p.username === username)) {
                 const pernahTidakHadir = window.tidakHadir(window.appData.peserta.find(p => p.username === username));
-                await window.saveSiswaStatus(username, { status_blokir: 'AKTIF', status_login: 'OFFLINE', sid: null, sudah_login: false, ujian_mulai: false, kehadiran: 'HADIR', selesai_at: null, selesai_mapel: null });
+                try { window.tandaiProgresSelesai(username); } catch (e) {} // buang progres ujian lama di server agar tidak dilanjutkan/dinilai otomatis
+                await window.saveSiswaStatus(username, { status_blokir: 'AKTIF', status_login: 'OFFLINE', sid: null, sudah_login: false, ujian_mulai: false, exam_end: null, kehadiran: 'HADIR', selesai_at: null, selesai_mapel: null, reset_at: Date.now() });
                 window.showNotification('Akun ' + username + ' berhasil direset!' + (pernahTidakHadir ? ' Status kehadiran dikembalikan ke Hadir.' : ''));
                 window._segarkanStatus();
             }
@@ -3174,7 +3189,7 @@
             const daftar = window.appData.peserta.filter(p => p.ruang === r && String(p.status_blokir || '').toUpperCase() !== 'BLOKIR' && (p.status_login === 'AKTIF' || p.sudah_login)); // siswa terblokir tidak ikut direset oleh pengawas
             if (!daftar.length) return window.showNotification('Tidak ada siswa di ' + r + ' yang perlu direset.');
             window.showConfirm('Reset login ' + daftar.length + ' siswa di ' + r + '? Mereka dapat login lagi satu kali. Jangan dilakukan saat siswa sedang mengerjakan.', async () => {
-                for (const p of daftar) await window.saveSiswaStatus(p.username, { status_login: 'OFFLINE', sudah_login: false, sid: null, ujian_mulai: false, selesai_at: null, selesai_mapel: null });
+                for (const p of daftar) { try { window.tandaiProgresSelesai(p.username); } catch (e) {} await window.saveSiswaStatus(p.username, { status_login: 'OFFLINE', sudah_login: false, sid: null, ujian_mulai: false, exam_end: null, selesai_at: null, selesai_mapel: null, reset_at: Date.now() }); }
                 window.showNotification('Login ' + daftar.length + ' siswa di ' + r + ' berhasil direset.'); window._segarkanStatus();
             });
         };
@@ -4054,7 +4069,9 @@
                 .sort((a, b) => (parseInt(a.jam_ke) || 0) - (parseInt(b.jam_ke) || 0));
             if (!cand.length) return null;
             const sudah = (window.appData.beritaAcara || []).filter(b => b.ruang === ruang && b.tanggal === tgl).map(b => b.mapel);
-            return (cand.find(j => !sudah.includes(j.mapel)) || cand[0]).mapel;
+            const berjalan = cand.filter(j => (parseInt(j.jam_ke, 10) || 0) > 0 && parseInt(j.jam_ke, 10) === window.sesiTertinggiHariIni(j.tingkat)); // sesi yang sedang berlangsung (jam_ke tertinggi yang aktif)
+            const pool = berjalan.length ? berjalan : cand;
+            return (pool.find(j => !sudah.includes(j.mapel)) || pool[0]).mapel;
         };
         /* Ruang pengawas diambil dari Data Pengawas (cadangan: ruang saat login) */
         window.ruangPengawas = function() {
@@ -4924,7 +4941,7 @@
             window.examQuestions = window.seededShuffle(soalList); window.currentQuestionIndex = 0; window.studentAnswers = {}; window.studentRagu = {}; window.isExamActive = true;
             const jd = window.jadwalAktifSiswa(window.currentUser.mapel);
             const durMenit = (jd && parseInt(jd.durasi) > 0) ? parseInt(jd.durasi) : 90;
-            window.examEndTime = Date.now() + durMenit * 60000; window.violationCount = 0; window.lastViolationAt = 0; window.saveSiswaStatus(window.currentUser.nomor, { exam_end: window.examEndTime, ujian_mulai: true }); /* penanda waktu berakhir ujian di server */
+            window.examEndTime = Date.now() + durMenit * 60000; window.violationCount = 0; window.lastViolationAt = 0; window.saveSiswaStatus(window.currentUser.nomor, { exam_end: window.examEndTime, ujian_mulai: true, status_login: 'AKTIF', sudah_login: true, selesai_at: null, selesai_mapel: null }); /* penanda waktu berakhir ujian di server */
             try { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().then(() => { window.fullscreenWasEntered = true; }).catch(() => {}); } catch(e) {}
             window.persistExamState(); renderCBTExamInterface(); startExamTimer(); window.requestWakeLock();
         };
@@ -5050,7 +5067,7 @@
             const nilai = max > 0 ? Math.round((score/max)*100) : 0;
             
             const newResult = { id: window.generateId(), username: window.currentUser.nomor, nama: window.currentUser.nama, kelas: window.currentUser.kelas, tingkat: window.currentUser.tingkat, mapel: window.currentUser.mapel, nilai, waktu: new Date().toISOString() };
-            window.appData.hasil.push(newResult); window.tandaiProgresSelesai(window.currentUser.nomor); window.saveSiswaStatus(window.currentUser.nomor, { exam_end: null, selesai_at: Date.now(), selesai_mapel: window.currentUser.mapel }); /* tanda 'Tes Selesai': token sudah dimasukkan & jawaban terkirim */ window.clearExamState(); window.fullscreenWasEntered = false; try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e) {} window._kirimNilai = window.saveHasilMerged(newResult); window.saveSiswaStatus(window.currentUser.nomor, { status_login: 'OFFLINE', sudah_login: false });
+            window.appData.hasil.push(newResult); window.clearExamState(); /* ujian ini selesai: hapus state lokal agar tidak dilanjutkan lagi saat login berikutnya (sesi 2) */ window.tandaiProgresSelesai(window.currentUser.nomor); window.saveSiswaStatus(window.currentUser.nomor, { exam_end: null, ujian_mulai: false, selesai_at: Date.now(), selesai_mapel: window.currentUser.mapel }); /* tanda 'Tes Selesai': token sudah dimasukkan & jawaban terkirim */ window.clearExamState(); window.fullscreenWasEntered = false; try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e) {} window._kirimNilai = window.saveHasilMerged(newResult); window.saveSiswaStatus(window.currentUser.nomor, { status_login: 'OFFLINE', sudah_login: false });
             
             document.getElementById('content-container').innerHTML = `<div class="glass-card-dark p-8 rounded-3xl text-center max-w-sm mx-auto space-y-4 mt-12 border border-emerald-500/30 shadow-2xl"><div class="w-14 h-14 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto text-2xl mb-2"><i class="fa-solid fa-check"></i></div><h2 class="text-lg font-bold text-white font-heading tracking-tight">Ujian Selesai</h2><p class="text-[11px] text-slate-400 leading-relaxed">Jawaban Anda sudah dikumpulkan. Terima kasih, silakan tunggu arahan pengawas.</p><div id="status-kirim" class="text-[11px] font-bold text-slate-300 bg-slate-900 rounded-xl p-3">Mengirim nilai ke server...</div><button id="btn-kirim-ulang" onclick="window.kirimUlangNilaiSiswa()" class="hidden w-full py-2 bg-amber-500/20 text-amber-300 font-bold rounded-xl text-[10px] uppercase tracking-wider">Kirim Ulang</button><button id="btn-keluar-selesai" onclick="window.handleLogout()" class="w-full mt-2 py-2 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg">Keluar</button></div>`;
             window.tampilStatusKirim(window._kirimNilai);
