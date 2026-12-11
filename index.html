@@ -448,10 +448,17 @@
                 try { const ls = JSON.parse(localStorage.getItem('cbt_exam_state_' + username) || 'null'); if (ls && Number(ls.endTime || 0) < awalHari.getTime()) localStorage.removeItem('cbt_exam_state_' + username); } catch (e) {}
                 return true;
             }
-            if (st.ujian_mulai || st.exam_end) return false;
-            try { if (localStorage.getItem('cbt_exam_state_' + username)) return false; } catch (e) {}
+            const _fin = !!(st.selesai_at && Number(st.selesai_at) >= Number(st.login_at || 0)); // sesi sebelumnya sudah dikumpulkan: login berikutnya (mapel/sesi lain) diizinkan
+            if (!_fin && (st.ujian_mulai || st.exam_end)) return false;
+            try { if (!_fin && localStorage.getItem('cbt_exam_state_' + username)) return false; } catch (e) {}
             const lp = (window.appData.peserta || []).find(x => String(x.username) === String(username));
-            if (lp && (window.appData.hasil || []).some(h => h.nama === lp.nama && h.kelas === lp.kelas)) return false;
+            if (lp) { // punya nilai: tetap ditolak hanya bila SEMUA mapel aktif hari ini sudah selesai; masih ada mapel/sesi lain = boleh login
+                const sudahMapel = new Set((window.appData.hasil || []).filter(h => h.nama === lp.nama && h.kelas === lp.kelas).map(h => h.mapel));
+                if (sudahMapel.size) {
+                    const sisa = (window.appData.jadwal || []).filter(j => String(j.tingkat) === String(lp.tingkat) && String(j.status).toLowerCase() === 'aktif' && j.tanggal === window.isoHariIni() && !sudahMapel.has(j.mapel));
+                    if (!sisa.length) return false;
+                }
+            }
             return true;
         };
         window.infoLoginLama = function(st) {
