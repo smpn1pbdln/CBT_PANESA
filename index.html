@@ -4037,8 +4037,7 @@
                         </div>
 
                         <div class="pt-2 border-t border-slate-800 mt-2">
-                            <label class="block text-[11px] font-bold text-slate-400 mb-1 tracking-wider uppercase">Cari & Pilih Siswa Tidak Hadir</label>
-                            <input type="text" id="search-absen" onkeyup="window.renderSiswaAbsenList(this.value)" placeholder="Ketik nama / kelas..." class="w-full p-2 glass-input rounded-xl text-[10px] mb-2 font-medium">
+                            <label class="block text-[11px] font-bold text-slate-400 mb-2 tracking-wider uppercase">Pilih Siswa Tidak Hadir <span id="jml-siswa-ruang" class="ml-2 px-3 py-1 bg-emerald-500/10 border border-emerald-400/50 text-emerald-300 rounded-lg text-[12px] font-bold normal-case tracking-normal"></span></label>
                             <div id="list-siswa-absen" class="max-h-32 overflow-y-auto bg-slate-900 border border-slate-700 rounded-xl p-2 grid grid-cols-1 md:grid-cols-2 gap-1"></div>
                         </div>
 
@@ -4087,6 +4086,7 @@
             const term = String(filter || '').toLowerCase(), E = window.escHtml; let html = '';
             const inRoom = window.appData.peserta.filter(p => ruang && p.ruang === ruang)
                 .sort((a, b) => String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+            const _jm = document.getElementById('jml-siswa-ruang'); if (_jm) _jm.textContent = ruang ? ('Jumlah siswa: ' + inRoom.length) : ''; // jumlah siswa pada ruang terpilih
             inRoom.forEach(p => {
                 const label = `${p.nama} (${p.kelas})`, val = `${p.nama} - ${p.kelas}`;
                 if (label.toLowerCase().includes(term)) {
