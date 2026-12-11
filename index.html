@@ -4114,7 +4114,9 @@
         window.updateRuangBA = function() {
             const mapel = document.getElementById('ba-mapel').value;
             const tanggalStr = document.getElementById('ba-tanggal').value;
-            const submittedRooms = window.appData.beritaAcara.filter(b => b.mapel === mapel && b.tanggal === tanggalStr).map(b => b.ruang);
+            const sudahKirim = window.appData.beritaAcara.filter(b => b.mapel === mapel && b.tanggal === tanggalStr);
+            const submittedRooms = sudahKirim.filter(b => (Number(b.revisi) || 0) >= 1).map(b => b.ruang); // terkunci hanya setelah dikoreksi
+            const bisaKoreksi = sudahKirim.filter(b => (Number(b.revisi) || 0) < 1).map(b => b.ruang);
             const selectRuang = document.getElementById('ba-ruang');
             const prev = selectRuang.value; const want = window.ruangDikunci() ? window.ruangPengawas() : ((prev && !submittedRooms.includes(prev)) ? prev : window.ruangPengawas());
             
@@ -4128,7 +4130,7 @@
             (kunciRuang && want ? [want] : allRooms).forEach(r => {
                 const disabled = submittedRooms.includes(r) ? 'disabled' : '';
                 const selected = ((kunciRuang || !disabled) && r === want) ? 'selected' : '';
-                const label = disabled ? `${r} (Sudah Dikirim)` : r;
+                const label = disabled ? `${r} (Sudah Dikirim 2x)` : (bisaKoreksi.includes(r) ? `${r} (Sudah dikirim, bisa dikoreksi 1x)` : r);
                 options += `<option value="${r}" ${disabled} ${selected}>${label}</option>`;
             });
             selectRuang.innerHTML = options;
@@ -4191,11 +4193,20 @@
             /* Berita Acara hanya dapat dikirim 1x per pengawas untuk setiap mapel pada tanggal yang sama (juga 1x per ruang + mapel). Data terbaru ditarik dari server dulu agar tidak lolos karena data lokal usang. */
             window._baSending = true;
             let _baServer = [];
-            try { if (window.baCloud()) { const rr = await window.supabaseClient.from('cbt_panesa_data').select('ruang:value->>ruang,pengawas:value->>pengawas').like('key', 'cbt_ba_%').eq('value->>tanggal', tanggal).eq('value->>mapel', mapel); if (!rr.error && Array.isArray(rr.data)) _baServer = rr.data; } } catch (err) {}
+            try { if (window.baCloud()) { const rr = await window.supabaseClient.from('cbt_panesa_data').select('id:value->>id,rev:value->>revisi,sa:value->>siswa_absen,ruang:value->>ruang,pengawas:value->>pengawas').like('key', 'cbt_ba_%').eq('value->>tanggal', tanggal).eq('value->>mapel', mapel); if (!rr.error && Array.isArray(rr.data)) _baServer = rr.data; } } catch (err) {}
             { const nmP = String((window.currentUser || {}).nama || '').trim().toLowerCase();
               const _cocokBA = b => b.ruang === ruang || (nmP && String(b.pengawas || '').trim().toLowerCase() === nmP);
-              const sudahP = (window.appData.beritaAcara || []).some(b => b.tanggal === tanggal && b.mapel === mapel && _cocokBA(b)) || _baServer.some(_cocokBA);
-              if (sudahP) { window._baSending = false; window.showNotification('Berita Acara untuk mapel ini sudah dikirim. Berita Acara hanya dapat dikirim 1x dan tidak dapat dikirim ulang.'); window.updateRuangBA(); return; } }
+              /* Berita Acara boleh dikirim paling banyak 2x: pengiriman pertama + 1x koreksi. Koreksi MENIMPA yang lama (id sama), jadi di rekap tetap hanya 1 Berita Acara. */
+              window._baLama = null;
+              const peta = new Map();
+              (window.appData.beritaAcara || []).filter(b => b.tanggal === tanggal && b.mapel === mapel && _cocokBA(b)).forEach(b => peta.set(String(b.id), { id: b.id, revisi: Number(b.revisi) || 0, siswa_absen: b.siswa_absen || '' }));
+              _baServer.filter(_cocokBA).forEach(b => { const k = String(b.id); const prev = peta.get(k); const rv = Number(b.rev) || 0; if (!prev) peta.set(k, { id: b.id, revisi: rv, siswa_absen: b.sa || '' }); else if (rv > prev.revisi) { prev.revisi = rv; prev.siswa_absen = b.sa || prev.siswa_absen; } });
+              const adaBA = Array.from(peta.values());
+              if (adaBA.length > 1 || (adaBA.length === 1 && adaBA[0].revisi >= 1)) { window._baSending = false; window.showNotification('Berita Acara untuk mapel ini sudah dikirim 2x (1x koreksi). Jika masih ada yang salah, hubungi admin.'); window.updateRuangBA(); return; }
+              if (adaBA.length === 1) {
+                  if (!String(catatan || '').trim()) { window._baSending = false; window.showNotification('Ini koreksi Berita Acara. Isi kolom Catatan dengan alasan koreksi. Berita Acara lama akan diganti.'); return; }
+                  window._baLama = adaBA[0];
+              } }
             const hadir = document.getElementById('ba-hadir').value;
             const sakit = document.getElementById('ba-sakit').value;
             const izin = document.getElementById('ba-izin').value;
@@ -4208,8 +4219,12 @@
             const canvas = document.getElementById('signature-canvas');
             const ttdDataUrl = canvas.toDataURL('image/png');
 
-            const newData = { id: window.generateId(), ruang, tanggal, mapel, sesi: (window.shiftUntukRuang(ruang, new Date()) || {}).nama || '', pengawas: window.currentUser.nama, catatan: catatan || 'Nihil', hadir, sakit, izin, alpa, siswa_absen, ttd: ttdDataUrl };
-            window.appData.beritaAcara.push(newData); window._baSending = false;
+            const newData = { id: (window._baLama ? window._baLama.id : window.generateId()), ruang, tanggal, mapel, sesi: (window.shiftUntukRuang(ruang, new Date()) || {}).nama || '', pengawas: window.currentUser.nama, catatan: window._baLama ? 'KOREKSI: ' + String(catatan).trim() : (catatan || 'Nihil'), revisi: window._baLama ? 1 : 0, hadir, sakit, izin, alpa, siswa_absen, ttd: ttdDataUrl };
+            window.appData.beritaAcara = window.appData.beritaAcara.filter(b => String(b.id) !== String(newData.id)); window.appData.beritaAcara.push(newData); window._baSending = false; // koreksi menimpa yang lama
+            if (window._baLama) { // siswa yang tadinya dicatat S/I/A tetapi tidak lagi dipilih: kembalikan ke Hadir
+                try { const reK = /(.*?) \((S|I|A)\)(?=, |$)/g, baru = new Set(absenDipilih.map(x => x.v)); let mk; const lama = String(window._baLama.siswa_absen || ''); while ((mk = reK.exec(lama)) !== null) { const v = mk[1].replace(/^,\s*/, '').trim(); if (!baru.has(v) && window._absenUser[v]) window.saveSiswaStatus(window._absenUser[v], { kehadiran: 'HADIR' }); } } catch (e) {}
+                window._baLama = null;
+            }
             absenDipilih.forEach(x => { if (x.u) window.saveSiswaStatus(x.u, { kehadiran: x.st }); }); // siswa sakit/izin/alpa otomatis masuk Status, Reset & Terblokir di admin
             window.saveBeritaAcaraMerged(newData).then(ok => window.showNotification(ok === false ? 'PERHATIAN: Berita Acara tersimpan di perangkat ini tetapi BELUM sampai ke server. Jangan tutup aplikasi, pastikan internet aktif; akan dikirim ulang otomatis.' : 'Berita Acara berhasil dikirim dan sudah tersimpan di server.'));
             
@@ -4876,7 +4891,7 @@
             if (!window.jadwalAktifSiswa(window.currentUser.mapel)) {
                 const jml = Object.keys(window.studentAnswers || {}).filter(k => { const a = window.studentAnswers[k]; return Array.isArray(a) ? a.length > 0 : !!a; }).length;
                 if (jml === 0) { window.showNotification('Jadwal ujian ini sudah tidak aktif. Sesi Anda berakhir.'); window.akhiriSesiTanpaHasil(); } /* belum menjawab apa pun: jangan catat nilai 0 */
-                else { window.showNotification('Jadwal ujian ini sudah tidak aktif. Sesi Anda berakhir dan jawaban dikumpulkan otomatis.'); window.submitFinalAnswers(); }
+                else if (window._infoJadwalNonaktif !== window.currentUser.mapel) { window._infoJadwalNonaktif = window.currentUser.mapel; window.showNotification('Jadwal ujian ini sudah tidak aktif. Anda tetap dapat menyelesaikan ujian sampai waktu habis, lalu kumpulkan dengan token dari pengawas.'); } /* tidak lagi memaksa kirim tanpa token selagi waktu masih ada */
             }
         };
         /* Siswa Sakit/Izin/Alpa tidak boleh mengerjakan: dicek saat memilih mapel, menekan Mulai, memuat ulang halaman, dan berkala selama sesi */
