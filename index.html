@@ -439,7 +439,7 @@
             return window._pullInflight;
         };
         /* ===== PATCH v5: status siswa disimpan PER SISWA (cbt_status_<username>) agar tidak saling menimpa ===== */
-        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'kehadiran_at', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel', 'blokir_jml', 'blokir_sesi', 'reset_at'];
+        window.STATUS_FIELDS = ['status_login', 'status_blokir', 'sudah_login', 'kehadiran', 'kehadiran_at', 'alasan_blokir', 'login_at', 'exam_end', 'sid', 'ujian_mulai', 'selesai_at', 'selesai_mapel', 'blokir_jml', 'blokir_sesi', 'reset_at', 'kehadiran_tgl'];
         /* PERBAIKAN: 'sudah login 1x' hanya berlaku bila siswa SUDAH memulai ujian / punya hasil, dan hanya pada hari yang sama. */
         window.loginBelumMulai = function(st, username) {
             if (!st || !st.sudah_login) return true;
@@ -595,13 +595,13 @@
         window.cekStatusSiswa = async function() { // satu fungsi untuk semua pengecekan sesi; hanya mengunduh 2 kolom kecil, bukan seluruh baris status
             window._lastSidCheck = Date.now();
             const key = 'cbt_status_' + window.currentUser.nomor;
-            let d = null, cur = await window.supabaseClient.from('cbt_panesa_data').select('sid:value->>sid,blokir:value->>status_blokir,hadir:value->>kehadiran,hadir_at:value->>kehadiran_at').eq('key', key).maybeSingle();
+            let d = null, cur = await window.supabaseClient.from('cbt_panesa_data').select('sid:value->>sid,blokir:value->>status_blokir,hadir:value->>kehadiran,hadir_at:value->>kehadiran_at,hadir_tgl:value->>kehadiran_tgl').eq('key', key).maybeSingle();
             if (!cur.error) d = cur.data;
-            else { const c2 = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', key).maybeSingle(); if (c2.data && c2.data.value) d = { sid: c2.data.value.sid, blokir: c2.data.value.status_blokir, hadir: c2.data.value.kehadiran, hadir_at: c2.data.value.kehadiran_at }; }
+            else { const c2 = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', key).maybeSingle(); if (c2.data && c2.data.value) d = { sid: c2.data.value.sid, blokir: c2.data.value.status_blokir, hadir: c2.data.value.kehadiran, hadir_at: c2.data.value.kehadiran_at, hadir_tgl: c2.data.value.kehadiran_tgl }; }
             if (!d) return;
             if (String(d.blokir || '').toUpperCase() === 'BLOKIR') { window.forceBlockedByAdmin(); return; }
             if (d.sid && d.sid !== window.mySid) { window.forceLogoutDuplicate(); return; }
-            if (d.hadir && String(d.hadir).toUpperCase() !== 'HADIR') window.tolakSiswaTidakHadir({ kehadiran: d.hadir, kehadiran_at: d.hadir_at }); // dicatat Sakit/Izin/Alpa saat sesi berjalan
+            if (d.hadir && String(d.hadir).toUpperCase() !== 'HADIR') window.tolakSiswaTidakHadir({ kehadiran: d.hadir, kehadiran_at: d.hadir_at, kehadiran_tgl: d.hadir_tgl }); // dicatat Sakit/Izin/Alpa saat sesi berjalan
         };
         window.startSessionWatch = function() {
             clearInterval(window._sidWatch);
@@ -3768,6 +3768,32 @@
             w.document.close();
         };
 
+        /* Daftar siswa yang tidak mengikuti ujian (Sakit/Izin/Alpa) dari Berita Acara SEMUA hari. Satu siswa dihitung 1x per mapel per tanggal (status terakhir menang).
+           Siswa yang ternyata sudah punya nilai untuk mapel itu (ujian susulan) tidak ditampilkan. */
+        window.daftarTidakIkutUjian = function(filterTingkat) {
+            const re = /(.*?) \((S|I|A)\)(?=, |$)/g, BL = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
+            const keyTgl = t => { const m = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(String(t || '').trim()); return m ? (+m[3]) * 10000 + (BL.indexOf(m[2].toLowerCase()) + 1) * 100 + (+m[1]) : 0; };
+            const peta = new Map(), hasil = window.appData.hasil || [];
+            (window.appData.beritaAcara || []).forEach(b => {
+                const str = String(b.siswa_absen || ''); let m; re.lastIndex = 0;
+                while ((m = re.exec(str)) !== null) {
+                    const v = m[1].replace(/^,\s*/, '').trim(); if (!v) continue;
+                    const i = v.lastIndexOf(' - '), nama = i > 0 ? v.slice(0, i).trim() : v, kelas = i > 0 ? v.slice(i + 3).trim() : '';
+                    peta.set(nama.toLowerCase() + '|' + kelas + '|' + (b.mapel || '') + '|' + (b.tanggal || ''), { nama: nama, kelas: kelas, tingkat: (/^\d+/.exec(kelas) || [''])[0], mapel: b.mapel || '-', tanggal: b.tanggal || '-', tk: keyTgl(b.tanggal), kode: m[2], ruang: b.ruang || '-' });
+                }
+            });
+            return Array.from(peta.values())
+                .filter(r => (filterTingkat === 'semua' || String(r.tingkat) === String(filterTingkat)) && !hasil.some(h => String(h.nama).toLowerCase() === r.nama.toLowerCase() && String(h.kelas) === r.kelas && h.mapel === r.mapel))
+                .sort((a, b) => b.tk - a.tk || a.mapel.localeCompare(b.mapel, 'id') || a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.nama.localeCompare(b.nama, 'id'));
+        };
+        window.htmlTidakIkutUjian = function(filterTingkat) {
+            const E = window.escHtml, list = window.daftarTidakIkutUjian(filterTingkat), NAMA = { S: 'Sakit', I: 'Izin', A: 'Alpa' }, WARNA = { S: 'amber', I: 'sky', A: 'slate' };
+            const judul = '<div class="mt-8 mb-3 flex items-center justify-between"><h2 class="text-lg font-black text-white font-heading tracking-tight">Tidak Mengikuti Ujian (Sakit / Izin / Alpa)</h2><span class="px-2.5 py-1 bg-slate-800 text-slate-300 rounded-lg text-[10px] font-bold uppercase tracking-wider">' + list.length + ' data</span></div>';
+            if (!list.length) return judul + '<div class="glass-card-dark p-6 rounded-2xl text-center text-slate-500 font-medium text-[11px]">Tidak ada siswa yang tercatat Sakit, Izin, atau Alpa di Berita Acara.</div>';
+            return judul + '<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3 text-center">Keterangan</th><th class="p-3">Ruang</th></tr></thead><tbody class="divide-y divide-slate-800">'
+                + list.map(r => '<tr><td class="p-3 font-semibold text-white">' + E(r.nama) + '</td><td class="p-3 text-center text-slate-300 font-bold">' + E(r.kelas) + '</td><td class="p-3 text-indigo-300">' + E(r.mapel) + '</td><td class="p-3 text-slate-300 whitespace-nowrap">' + E(r.tanggal) + '</td><td class="p-3 text-center"><span class="px-2 py-0.5 bg-' + WARNA[r.kode] + '-500/20 text-' + WARNA[r.kode] + '-300 rounded text-[9px] font-bold uppercase tracking-widest">' + NAMA[r.kode] + '</span></td><td class="p-3 text-slate-400">' + E(r.ruang) + '</td></tr>').join('')
+                + '</tbody></table></div></div>';
+        };
         window.loadRekapNilai = function(filterTingkat = 'semua') {
             window.currentRoute = 'nilai'; window.currentFilterTingkatNilai = filterTingkat; const container = document.getElementById('content-container');
             container.innerHTML = `
@@ -3789,7 +3815,8 @@
                 filtered.forEach(h => { html += `<tr><td class="p-3 font-semibold text-white tracking-tight">${h.nama}</td><td class="p-3 text-center text-slate-300 font-bold">${h.kelas}</td><td class="p-3 text-indigo-300">${h.mapel}</td><td class="p-3 text-center font-extrabold text-emerald-400 text-xs">${h.nilai}</td><td class="p-3 text-center"><button onclick="window.hapusHasil('${h.id}')" class="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-[10px] transition"><i class="fa-solid fa-trash"></i></button></td></tr>`; });
                 html += `</tbody></table></div></div>`;
             }
-            const elem = document.getElementById('nilai-list-container'); if(elem) elem.innerHTML = html;
+            const elem = document.getElementById('nilai-list-container'); if(elem) elem.innerHTML = html + window.htmlTidakIkutUjian(filterTingkat);
+            if (!(window.appData.beritaAcara || []).length && window.cloudOn && window.cloudOn() && !window._rekapBAPull) { window._rekapBAPull = true; window.pullCloud(['beritaAcara']).then(() => { if (window.currentRoute === 'nilai') window.loadRekapNilai(filterTingkat); }).catch(() => {}); } // Berita Acara belum termuat: ambil sekali
         };
 
         window.hapusHasil = function(id) { window.showPasswordConfirm("Hapus nilai ini?", () => { window.appData.hasil = window.appData.hasil.filter(x => x.id !== id); window.deleteHasilRemote(id); window.saveLocalData('hasil'); window.loadRekapNilai(window.currentFilterTingkatNilai); }); };
@@ -3845,7 +3872,7 @@
             };
         };
         window.hapusSemuaHasil = function() { window.showPasswordConfirm("Hapus seluruh rekap nilai?", () => { window.appData.hasil = []; window.deleteHasilRemote(null); window.saveLocalData('hasil'); window.loadRekapNilai('semua'); }); };
-        window.exportRekapNilaiExcel = function() { if(!window.appData.hasil.length) return window.showNotification("Data Nilai Kosong"); const rows = window.appData.hasil.map(h => { const o = {}; Object.keys(h).forEach(k => { o[k] = (h[k] !== null && typeof h[k] === 'object') ? JSON.stringify(h[k]) : h[k]; }); return o; }); const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = Object.keys(rows[0] || {}).map(k => ({ wch: Math.min(40, Math.max(10, k.length + 2)) })); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Nilai"); XLSX.writeFile(wb, "Rekap_Nilai_" + new Date().toISOString().slice(0,10) + ".xlsx"); };
+        window.exportRekapNilaiExcel = function() { const _tdk = window.daftarTidakIkutUjian('semua'); if(!window.appData.hasil.length && !_tdk.length) return window.showNotification("Data Nilai Kosong"); const rows = window.appData.hasil.map(h => { const o = {}; Object.keys(h).forEach(k => { o[k] = (h[k] !== null && typeof h[k] === 'object') ? JSON.stringify(h[k]) : h[k]; }); return o; }); const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = Object.keys(rows[0] || {}).map(k => ({ wch: Math.min(40, Math.max(10, k.length + 2)) })); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Nilai"); if (_tdk.length) { const N = { S: 'Sakit', I: 'Izin', A: 'Alpa' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_tdk.map(r => ({ Nama: r.nama, Kelas: r.kelas, Mapel: r.mapel, Tanggal: r.tanggal, Keterangan: N[r.kode], Ruang: r.ruang }))), "Tidak Mengikuti"); } XLSX.writeFile(wb, "Rekap_Nilai_" + new Date().toISOString().slice(0,10) + ".xlsx"); };
 
         window.loadAdminDaftarBeritaAcara = function() {
             window.currentRoute = 'ba-admin'; const container = document.getElementById('content-container');
@@ -4053,7 +4080,10 @@
         window.renderSiswaAbsenList = function(filter = '') {
             const container = document.getElementById('list-siswa-absen'); if (!container) return;
             const ruang = (document.getElementById('ba-ruang') || {}).value || '';
-            if (window._absenRuang !== ruang) { window._absenSel = new Set(); window._absenRuang = ruang; }
+            if (window._absenRuang !== ruang) {
+                window._absenSel = new Set(); window._absenRuang = ruang; window._absenStatus = window._absenStatus || {};
+                window.appData.peserta.filter(p => ruang && p.ruang === ruang && window.tidakHadir(p)).forEach(p => { const v = `${p.nama} - ${p.kelas}`; window._absenSel.add(v); window._absenUser = window._absenUser || {}; window._absenUser[v] = p.username; window._absenStatus[v] = String(p.kehadiran).toUpperCase(); }); // sudah diinput admin: otomatis tercentang
+            }
             const term = String(filter || '').toLowerCase(), E = window.escHtml; let html = '';
             const inRoom = window.appData.peserta.filter(p => ruang && p.ruang === ruang)
                 .sort((a, b) => String(a.kelas || '').localeCompare(String(b.kelas || ''), 'id', { numeric: true }) || String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
@@ -4398,6 +4428,7 @@
             if (!p) return false;
             const k = String(p.kehadiran || '').toUpperCase();
             if (!window.KEHADIRAN_LABEL[k]) return false;
+            if (p.kehadiran_tgl) return String(p.kehadiran_tgl) === window.isoHariIni(); // diinput untuk tanggal tertentu (bisa jauh hari): hanya berlaku pada tanggal itu
             const max = window.KEHADIRAN_MAX_HARI[k] || 0;
             if (!max) return true;
             const at = Number(p.kehadiran_at); if (!at) return false; // tanpa cap waktu (data lama): Izin/Alpa dianggap sudah kedaluwarsa
@@ -4420,29 +4451,31 @@
         window.bukaStatus = function(f) { window._stFilterOnce = f || ''; window.adminNavigate('nav-hadir-gabung'); }; // dari kartu dashboard ke menu Status dengan filter
         window.setKehadiran = async function(username, nilai) {
             nilai = String(nilai || 'HADIR').toUpperCase();
-            await window.saveSiswaStatus(username, { kehadiran: nilai });
+            const _el = document.getElementById('kh-tgl'), _tgl = _el ? _el.value : '';
+            await window.saveSiswaStatus(username, { kehadiran: nilai, kehadiran_tgl: (nilai === 'HADIR' || !_tgl) ? null : _tgl });
             window.renderKehadiranList();
             if (window.currentRoute === 'blokir' && window.renderStatusSiswa) window.renderStatusSiswa();
         };
+        window.terjadwalHadir = function(p) { return !!(p && p.kehadiran_tgl && window.KEHADIRAN_LABEL[String(p.kehadiran || '').toUpperCase()] && String(p.kehadiran_tgl) > window.isoHariIni()); }; // Sakit/Izin/Alpa yang diinput untuk hari yang akan datang
         window.renderKehadiranList = function() {
             const box = document.getElementById('kh-list'); if (!box) return;
             const E = window.escHtml; const term = String((document.getElementById('kh-cari') || {}).value || '').trim().toLowerCase();
-            let list = term.length >= 2 ? window.appData.peserta.filter(p => [p.username, p.nama, p.kelas, p.ruang].some(v => String(v || '').toLowerCase().includes(term))) : window.appData.peserta.filter(p => window.tidakHadir(p));
+            let list = term.length >= 2 ? window.appData.peserta.filter(p => [p.username, p.nama, p.kelas, p.ruang].some(v => String(v || '').toLowerCase().includes(term))) : window.appData.peserta.filter(p => window.tidakHadir(p) || window.terjadwalHadir(p));
             const total = list.length; list = list.slice(0, 12);
             if (!list.length) { box.innerHTML = '<div class="text-center text-[11px] text-slate-500 py-6">' + (term.length >= 2 ? 'Tidak ada siswa yang cocok.' : 'Belum ada siswa yang ditandai tidak hadir. Cari nama siswa di kolom atas.') + '</div>'; return; }
-            box.innerHTML = list.map(p => { const cur = window.tidakHadir(p) ? String(p.kehadiran).toUpperCase() : 'HADIR'; const opt = [['HADIR', 'Hadir'], ['SAKIT', 'Sakit'], ['IZIN', 'Izin'], ['ALPA', 'Alpa']].map(o => `<option value="${o[0]}" ${cur === o[0] ? 'selected' : ''}>${o[1]}</option>`).join(''); return `<div class="flex items-center gap-2 py-2 border-b border-slate-800 last:border-0"><div class="flex-1 min-w-0"><div class="text-white font-semibold text-[12px] truncate">${E(p.nama)}</div><div class="text-[10px] text-slate-400">${E(p.username)} · ${E(p.kelas)} · Ruang ${E(p.ruang || '-')}</div></div><select data-u="${E(p.username)}" onchange="window.setKehadiran(this.dataset.u, this.value)" class="p-2 glass-input rounded-lg text-[11px] bg-slate-900">${opt}</select></div>`; }).join('') + (total > list.length ? '<div class="text-center text-[10px] text-slate-500 pt-2">Menampilkan 12 dari ' + total + ' siswa. Persempit pencarian.</div>' : '');
+            box.innerHTML = list.map(p => { const cur = (window.tidakHadir(p) || window.terjadwalHadir(p)) ? String(p.kehadiran).toUpperCase() : 'HADIR'; const opt = [['HADIR', 'Hadir'], ['SAKIT', 'Sakit'], ['IZIN', 'Izin'], ['ALPA', 'Alpa']].map(o => `<option value="${o[0]}" ${cur === o[0] ? 'selected' : ''}>${o[1]}</option>`).join(''); return `<div class="flex items-center gap-2 py-2 border-b border-slate-800 last:border-0"><div class="flex-1 min-w-0"><div class="text-white font-semibold text-[12px] truncate">${E(p.nama)}</div><div class="text-[10px] text-slate-400">${E(p.username)} · ${E(p.kelas)} · Ruang ${E(p.ruang || '-')}${(p.kehadiran_tgl && (window.tidakHadir(p) || window.terjadwalHadir(p))) ? ' · <span class="text-violet-300 font-semibold">berlaku ' + E(window.fmtTanggal(p.kehadiran_tgl)) + '</span>' : ''}</div></div><select data-u="${E(p.username)}" onchange="window.setKehadiran(this.dataset.u, this.value)" class="p-2 glass-input rounded-lg text-[11px] bg-slate-900">${opt}</select></div>`; }).join('') + (total > list.length ? '<div class="text-center text-[10px] text-slate-500 pt-2">Menampilkan 12 dari ' + total + ' siswa. Persempit pencarian.</div>' : '');
         };
         window.openKehadiranModal = function() {
             const old = document.getElementById('kh-overlay'); if (old) old.remove();
             const ov = document.createElement('div'); ov.id = 'kh-overlay';
             ov.className = 'fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/70';
-            ov.innerHTML = '<div class="glass-card-dark border border-slate-700 rounded-2xl p-5 w-full max-w-lg text-left max-h-[85vh] flex flex-col"><div class="flex justify-between items-start mb-1"><h3 class="text-lg font-black text-white font-heading">Kehadiran Siswa</h3><button id="kh-tutup" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button></div><p class="text-[11px] text-slate-400 mb-3">Siswa yang ditandai Sakit, Izin, atau Alpa tidak bisa login. Ubah kembali ke Hadir jika ternyata masuk.</p><input id="kh-cari" type="text" placeholder="Cari nama / username / kelas / ruang (min. 2 huruf)" class="w-full p-2.5 glass-input rounded-xl text-[12px] mb-3" oninput="window.renderKehadiranList()"><div id="kh-list" class="overflow-y-auto flex-1"></div><div class="flex justify-between gap-2 mt-3 pt-3 border-t border-slate-800"><button id="kh-reset" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 font-bold text-[11px]">Hadirkan Semua</button><button id="kh-selesai" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold text-[11px]">Selesai</button></div></div>';
+            ov.innerHTML = '<div class="glass-card-dark border border-slate-700 rounded-2xl p-5 w-full max-w-lg text-left max-h-[85vh] flex flex-col"><div class="flex justify-between items-start mb-1"><h3 class="text-lg font-black text-white font-heading">Kehadiran Siswa</h3><button id="kh-tutup" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button></div><p class="text-[11px] text-slate-400 mb-3">Siswa yang ditandai Sakit, Izin, atau Alpa tidak bisa login. Ubah kembali ke Hadir jika ternyata masuk. Pilih tanggal berlaku lebih dulu, bisa untuk hari yang akan datang.</p><div class="flex items-center gap-2 mb-3"><label class="text-[11px] text-slate-300 font-semibold">Berlaku untuk tanggal</label><input type="date" id="kh-tgl" value="' + window.isoHariIni() + '" class="p-2 glass-input rounded-lg text-[11px]"></div><input id="kh-cari" type="text" placeholder="Cari nama / username / kelas / ruang (min. 2 huruf)" class="w-full p-2.5 glass-input rounded-xl text-[12px] mb-3" oninput="window.renderKehadiranList()"><div id="kh-list" class="overflow-y-auto flex-1"></div><div class="flex justify-between gap-2 mt-3 pt-3 border-t border-slate-800"><button id="kh-reset" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 font-bold text-[11px]">Hadirkan Semua</button><button id="kh-selesai" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold text-[11px]">Selesai</button></div></div>';
             document.body.appendChild(ov);
             document.getElementById('kh-tutup').onclick = () => ov.remove();
             document.getElementById('kh-selesai').onclick = () => ov.remove();
             document.getElementById('kh-reset').onclick = () => window.showConfirm('Ubah semua siswa yang Sakit/Izin/Alpa menjadi Hadir?', async () => {
-                const ids = window.appData.peserta.filter(p => window.tidakHadir(p)).map(p => p.username);
-                for (const u of ids) await window.saveSiswaStatus(u, { kehadiran: 'HADIR' });
+                const ids = window.appData.peserta.filter(p => window.tidakHadir(p) || window.terjadwalHadir(p)).map(p => p.username);
+                for (const u of ids) await window.saveSiswaStatus(u, { kehadiran: 'HADIR', kehadiran_tgl: null });
                 window.showNotification(ids.length + ' siswa dihadirkan.');
                 window.renderKehadiranList(); if (window.currentRoute === 'blokir' && window.renderStatusSiswa) window.renderStatusSiswa();
             });
@@ -4909,9 +4942,9 @@
                 let rec = (window.appData.peserta || []).find(p => String(p.username) === String(u.nomor));
                 if (!rec) rec = {};
                 if (v === undefined && window.cloudOn()) { // ambil status terbaru dari server
-                    try { const r = await window.supabaseClient.from('cbt_panesa_data').select('k:value->>kehadiran,t:value->>kehadiran_at').eq('key', 'cbt_status_' + u.nomor).maybeSingle(); if (!r.error) v = r.data ? { kehadiran: r.data.k, kehadiran_at: r.data.t } : {}; } catch (e) {}
+                    try { const r = await window.supabaseClient.from('cbt_panesa_data').select('k:value->>kehadiran,t:value->>kehadiran_at,g:value->>kehadiran_tgl').eq('key', 'cbt_status_' + u.nomor).maybeSingle(); if (!r.error) v = r.data ? { kehadiran: r.data.k, kehadiran_at: r.data.t, kehadiran_tgl: r.data.g } : {}; } catch (e) {}
                 }
-                if (v) { rec.kehadiran = v.kehadiran || undefined; rec.kehadiran_at = v.kehadiran_at ? Number(v.kehadiran_at) : undefined; }
+                if (v) { rec.kehadiran = v.kehadiran || undefined; rec.kehadiran_at = v.kehadiran_at ? Number(v.kehadiran_at) : undefined; rec.kehadiran_tgl = v.kehadiran_tgl || undefined; }
                 if (!window.tidakHadir(rec)) return false;
                 const pesan = 'Anda tercatat ' + window.KEHADIRAN_LABEL[String(rec.kehadiran).toUpperCase()] + ' sehingga tidak dapat mengerjakan ujian. Hubungi pengawas jika data tidak sesuai.';
                 window.showNotification(pesan);
