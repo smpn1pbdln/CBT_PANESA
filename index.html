@@ -1381,7 +1381,7 @@
         
         window.handleAdminLogin = function(e) { 
             e.preventDefault(); 
-            if (document.getElementById('admin-username').value.trim() === "admin" && document.getElementById('admin-password').value === "123tek") { 
+            if (document.getElementById('admin-username').value.trim() === "admin" && document.getElementById('admin-password').value === "qwerty@#") { 
                 window.currentUser = { nama: "Administrator", role: "admin" }; sessionStorage.setItem('cbt_session', JSON.stringify(window.currentUser)); initAppSession(); 
             } else { showNotification('Username/Password salah!'); } 
         }
