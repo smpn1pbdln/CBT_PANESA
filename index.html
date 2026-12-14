@@ -111,7 +111,7 @@
            isi SUPABASE_CADANGAN di bawah dengan URL dan Anon Key project itu, ubah SERVER_AKTIF menjadi 'cadangan',
            lalu unggah ulang file ini ke GitHub dan naikkan CACHE_VERSION di sw.js. */
         window.SERVER_AKTIF = 'utama'; // 'utama' atau 'cadangan'
-        window.SUPABASE_CADANGAN = { url: "", key: "" };
+        window.SUPABASE_CADANGAN = { url: "https://qoczengiazapiiicoelj.supabase.co", key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFvY3plbmdpYXphcGlpaWNvZWxqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNjY5OTQsImV4cCI6MjExMTg0Mjk5NH0.mbixvCaUCSCWQ2duN89pyBrB2BW7t-8NCaQlbeyV9Z4" };
         window.SUPABASE_CONFIG = { url: "https://hymkfqixgiwnzxwarrgi.supabase.co", key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5bWtmcWl4Z2l3bnp4d2FycmdpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNTAwNzksImV4cCI6MjExMTgyNjA3OX0.9a_VwI4917fn-bw5ARcEJmEhwM9eprftQy4CtBFczxo" };
 
         /* ===================================================================
@@ -1081,6 +1081,8 @@
             document.getElementById('confirm-btn-ok').onclick = () => { modal.classList.add('hidden'); if (typeof onConfirm === 'function') onConfirm(); };
         };
 
+        window.passAdmin = function() { return (window.globalSettings && window.globalSettings.passwordAdmin) || '123tek'; };
+        window.passHapus = function() { return (window.globalSettings && window.globalSettings.passwordHapus) || '123tek'; };
         window.showPasswordConfirm = function(message, onConfirm) {
             let modal = document.getElementById('confirm-modal'); if (!modal) { modal = document.createElement('div'); modal.id = 'confirm-modal'; document.body.appendChild(modal); }
             modal.className = 'fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/80 p-4 backdrop-blur-md';
@@ -1095,7 +1097,7 @@
             modal.classList.remove('hidden'); document.getElementById('auth-delete-password').focus();
             document.getElementById('confirm-btn-cancel').onclick = () => modal.classList.add('hidden');
             document.getElementById('confirm-btn-ok').onclick = () => {
-                if (document.getElementById('auth-delete-password').value === '123tek') { modal.classList.add('hidden'); if (typeof onConfirm === 'function') onConfirm(); } 
+                if (document.getElementById('auth-delete-password').value === window.passHapus()) { modal.classList.add('hidden'); if (typeof onConfirm === 'function') onConfirm(); } 
                 else { window.showNotification('Password Authority Salah!'); }
             };
         };
@@ -1381,7 +1383,7 @@
         
         window.handleAdminLogin = function(e) { 
             e.preventDefault(); 
-            if (document.getElementById('admin-username').value.trim() === "admin" && document.getElementById('admin-password').value === "qwerty@#") { 
+            if (document.getElementById('admin-username').value.trim() === "admin" && document.getElementById('admin-password').value === window.passAdmin()) { 
                 window.currentUser = { nama: "Administrator", role: "admin" }; sessionStorage.setItem('cbt_session', JSON.stringify(window.currentUser)); initAppSession(); 
             } else { showNotification('Username/Password salah!'); } 
         }
@@ -3088,12 +3090,13 @@
             });
             return max > 0 ? Math.round((score / max) * 100) : 0;
         };
-        window.kirimOtomatisKedaluwarsa = async function() {
+        window.kirimOtomatisKedaluwarsa = async function(opts) {
+            opts = opts || {};
             if (!window.cloudOn() || window._autoKirimJalan) return 0;
             window._autoKirimJalan = true; let n = 0;
             try {
-                const GRACE = 5 * 60 * 1000, MAXUMUR = 12 * 3600 * 1000, now = Date.now(), T = 'cbt_panesa_data'; // nilai masuk maks. ~8 menit setelah waktu habis; sesi lebih lama dari 12 jam tidak direkap diam-diam
-                if (now - (window._autoKirimTs || 0) < 150000) return 0; window._autoKirimTs = now; // paling sering 1x per 2,5 menit
+                const GRACE = opts.paksa ? 2 * 60 * 1000 : 5 * 60 * 1000, MAXUMUR = opts.paksa ? 7 * 86400000 : 12 * 3600 * 1000, now = Date.now(), T = 'cbt_panesa_data'; // nilai masuk maks. ~8 menit setelah waktu habis; sesi lebih lama dari 12 jam tidak direkap diam-diam
+                if (!opts.paksa) { if (now - (window._autoKirimTs || 0) < 150000) return 0; window._autoKirimTs = now; } // paling sering 1x per 2,5 menit
                 const r = await window.supabaseClient.from(T).select('key,d:value->>done,e:value->>endTime').like('key', 'cbt_prog_%').lt('value->>endTime', String(now - GRACE)).gt('value->>endTime', String(now - MAXUMUR)).or('value->>done.is.null,value->>done.neq.true'); // hanya metadata baris yang waktunya sudah lewat
                 const rows = [];
                 for (const x of (r.data || []).filter(x => x.d !== 'true' && x.e)) { // jawaban lengkap diunduh hanya untuk kandidat nyata
@@ -3770,6 +3773,10 @@
 
         /* Daftar siswa yang tidak mengikuti ujian (Sakit/Izin/Alpa) dari Berita Acara SEMUA hari. Satu siswa dihitung 1x per mapel per tanggal (status terakhir menang).
            Siswa yang ternyata sudah punya nilai untuk mapel itu (ujian susulan) tidak ditampilkan. */
+        window.hasilTampil = function(h) {
+            const pes = h && h.username ? (window.appData.peserta || []).find(p => String(p.username) === String(h.username)) : null;
+            return { nama: pes ? pes.nama : h.nama, kelas: pes ? pes.kelas : h.kelas, ruang: pes ? (pes.ruang || '') : '' };
+        };
         window.daftarTidakIkutUjian = function(filterTingkat) {
             const re = /(.*?) \((S|I|A)\)(?=, |$)/g, BL = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember'];
             const keyTgl = t => { const m = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(String(t || '').trim()); return m ? (+m[3]) * 10000 + (BL.indexOf(m[2].toLowerCase()) + 1) * 100 + (+m[1]) : 0; };
@@ -3779,25 +3786,57 @@
                 while ((m = re.exec(str)) !== null) {
                     const v = m[1].replace(/^,\s*/, '').trim(); if (!v) continue;
                     const i = v.lastIndexOf(' - '), nama = i > 0 ? v.slice(0, i).trim() : v, kelas = i > 0 ? v.slice(i + 3).trim() : '';
-                    peta.set(nama.toLowerCase() + '|' + kelas + '|' + (b.mapel || '') + '|' + (b.tanggal || ''), { nama: nama, kelas: kelas, tingkat: (/^\d+/.exec(kelas) || [''])[0], mapel: b.mapel || '-', tanggal: b.tanggal || '-', tk: keyTgl(b.tanggal), kode: m[2], ruang: b.ruang || '-' });
+                    const _k = nama.toLowerCase() + '|' + kelas + '|' + (b.mapel || '') + '|' + (b.tanggal || ''), _p = peta.get(_k); peta.set(_k, { refs: (_p ? _p.refs : []).concat([{ id: b.id, v: v }]), nama: nama, kelas: kelas, tingkat: (/^\d+/.exec(kelas) || [''])[0], mapel: b.mapel || '-', tanggal: b.tanggal || '-', tk: keyTgl(b.tanggal), kode: m[2], ruang: b.ruang || '-' });
                 }
             });
             return Array.from(peta.values())
                 .filter(r => (filterTingkat === 'semua' || String(r.tingkat) === String(filterTingkat)) && !hasil.some(h => String(h.nama).toLowerCase() === r.nama.toLowerCase() && String(h.kelas) === r.kelas && h.mapel === r.mapel))
                 .sort((a, b) => b.tk - a.tk || a.mapel.localeCompare(b.mapel, 'id') || a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.nama.localeCompare(b.nama, 'id'));
         };
+        window.prosesJawabanTertinggal = async function() {
+            if (!window.cloudOn()) return window.showNotification('Butuh koneksi ke server (Supabase).');
+            if (window._prosesTertinggal) return; window._prosesTertinggal = true;
+            window.showNotification('Memeriksa jawaban siswa yang belum masuk rekap...');
+            try {
+                const n = await window.kirimOtomatisKedaluwarsa({ paksa: true });
+                try { await window.pullCloud(['hasil']); } catch (e) {}
+                window.showNotification(n ? n + ' nilai siswa dimasukkan ke rekap.' : 'Tidak ada jawaban tertinggal yang perlu diproses.');
+            } catch (e) { window.showNotification('Gagal memproses. Coba lagi.'); }
+            finally { window._prosesTertinggal = false; }
+            if (window.currentRoute === 'nilai') window.loadRekapNilai(window._rekapTk || 'semua');
+        };
+        window.hapusTidakIkut = function(idx) {
+            const r = (window._tidakIkutList || [])[idx]; if (!r) return;
+            const NAMA = { S: 'Sakit', I: 'Izin', A: 'Alpa' };
+            window.showPasswordConfirm(`Hapus ${window.escHtml(r.nama)} (${window.escHtml(r.kelas)}) - ${NAMA[r.kode]} - ${window.escHtml(r.mapel)}, ${window.escHtml(r.tanggal)} dari daftar tidak mengikuti ujian? Jumlah di Berita Acara ikut dikoreksi.`, async () => {
+                const kol = { S: 'sakit', I: 'izin', A: 'alpa' }, reK = /(.*?) \((S|I|A)\)(?=, |$)/g;
+                for (const ref of r.refs) {
+                    const b = (window.appData.beritaAcara || []).find(x => String(x.id) === String(ref.id)); if (!b) continue;
+                    const sisa = []; let m, dihapus = 0; const str = String(b.siswa_absen || ''); reK.lastIndex = 0;
+                    while ((m = reK.exec(str)) !== null) { const v = m[1].replace(/^,\s*/, '').trim(); if (v === ref.v) { dihapus++; b[kol[m[2]]] = Math.max(0, (parseInt(b[kol[m[2]]], 10) || 0) - 1); } else sisa.push(v + ' (' + m[2] + ')'); }
+                    if (!dihapus) continue;
+                    b.siswa_absen = sisa.join(', '); b.hadir = (parseInt(b.hadir, 10) || 0) + dihapus;
+                    try { await window.saveBeritaAcaraMerged(b); } catch (e) { console.error(e); }
+                }
+                const pes = (window.appData.peserta || []).find(p => p.nama === r.nama && p.kelas === r.kelas);
+                const d = new Date(), kunciHariIni = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+                if (pes && r.tk >= kunciHariIni && (window.tidakHadir(pes) || window.terjadwalHadir(pes))) { try { await window.saveSiswaStatus(pes.username, { kehadiran: 'HADIR', kehadiran_tgl: null }); } catch (e) {} } // status hari ini/akan datang dikembalikan ke Hadir
+                window.showNotification('Dihapus dari daftar tidak mengikuti ujian.');
+                window.loadRekapNilai(window._rekapTk || 'semua');
+            });
+        };
         window.htmlTidakIkutUjian = function(filterTingkat) {
-            const E = window.escHtml, list = window.daftarTidakIkutUjian(filterTingkat), NAMA = { S: 'Sakit', I: 'Izin', A: 'Alpa' }, WARNA = { S: 'amber', I: 'sky', A: 'slate' };
+            const E = window.escHtml, list = window.daftarTidakIkutUjian(filterTingkat); window._tidakIkutList = list; window._rekapTk = filterTingkat; const NAMA = { S: 'Sakit', I: 'Izin', A: 'Alpa' }, WARNA = { S: 'amber', I: 'sky', A: 'slate' };
             const judul = '<div class="mt-8 mb-3 flex items-center justify-between"><h2 class="text-lg font-black text-white font-heading tracking-tight">Tidak Mengikuti Ujian (Sakit / Izin / Alpa)</h2><span class="px-2.5 py-1 bg-slate-800 text-slate-300 rounded-lg text-[10px] font-bold uppercase tracking-wider">' + list.length + ' data</span></div>';
             if (!list.length) return judul + '<div class="glass-card-dark p-6 rounded-2xl text-center text-slate-500 font-medium text-[11px]">Tidak ada siswa yang tercatat Sakit, Izin, atau Alpa di Berita Acara.</div>';
-            return judul + '<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3 text-center">Keterangan</th><th class="p-3">Ruang</th></tr></thead><tbody class="divide-y divide-slate-800">'
-                + list.map(r => '<tr><td class="p-3 font-semibold text-white">' + E(r.nama) + '</td><td class="p-3 text-center text-slate-300 font-bold">' + E(r.kelas) + '</td><td class="p-3 text-indigo-300">' + E(r.mapel) + '</td><td class="p-3 text-slate-300 whitespace-nowrap">' + E(r.tanggal) + '</td><td class="p-3 text-center"><span class="px-2 py-0.5 bg-' + WARNA[r.kode] + '-500/20 text-' + WARNA[r.kode] + '-300 rounded text-[9px] font-bold uppercase tracking-widest">' + NAMA[r.kode] + '</span></td><td class="p-3 text-slate-400">' + E(r.ruang) + '</td></tr>').join('')
+            return judul + '<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3">Mapel</th><th class="p-3">Tanggal</th><th class="p-3 text-center">Keterangan</th><th class="p-3">Ruang</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody class="divide-y divide-slate-800">'
+                + list.map((r, i) => '<tr><td class="p-3 font-semibold text-white">' + E(r.nama) + '</td><td class="p-3 text-center text-slate-300 font-bold">' + E(r.kelas) + '</td><td class="p-3 text-indigo-300">' + E(r.mapel) + '</td><td class="p-3 text-slate-300 whitespace-nowrap">' + E(r.tanggal) + '</td><td class="p-3 text-center"><span class="px-2 py-0.5 bg-' + WARNA[r.kode] + '-500/20 text-' + WARNA[r.kode] + '-300 rounded text-[9px] font-bold uppercase tracking-widest">' + NAMA[r.kode] + '</span></td><td class="p-3 text-slate-400">' + E(r.ruang) + '</td><td class="p-3 text-center"><button onclick="window.hapusTidakIkut(' + i + ')" title="Hapus dari daftar" class="px-2 py-1 bg-red-500/15 text-red-400 rounded-lg text-[10px] font-bold hover:bg-red-500/30"><i class="fa-solid fa-trash"></i></button></td></tr>').join('')
                 + '</tbody></table></div></div>';
         };
         window.loadRekapNilai = function(filterTingkat = 'semua') {
             window.currentRoute = 'nilai'; window.currentFilterTingkatNilai = filterTingkat; const container = document.getElementById('content-container');
             container.innerHTML = `
-                <div class="mb-6 flex justify-between items-center"><h1 class="text-2xl font-black text-white font-heading tracking-tight">Rekap Nilai</h1><div class="flex gap-2"><button onclick="window.kirimUlangHasil()" class="px-3 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider transition">Kirim Ulang Hasil Lokal</button><button onclick="window.hapusSemuaHasil()" class="px-2.5 py-1.5 bg-red-600/80 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Hapus Semua</button><button onclick="window.exportRekapNilaiExcel()" class="px-2.5 py-1.5 bg-emerald-600 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Export</button><button onclick="window.exportHapusPerMapel()" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Export &amp; Hapus per Mapel</button></div></div>
+                <div class="mb-6 flex justify-between items-center"><h1 class="text-2xl font-black text-white font-heading tracking-tight">Rekap Nilai</h1><div class="flex gap-2"><button onclick="window.kirimUlangHasil()" class="px-3 py-2 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider transition">Kirim Ulang Hasil Lokal</button><button onclick="window.hapusSemuaHasil()" class="px-2.5 py-1.5 bg-red-600/80 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Hapus Semua</button><button onclick="window.prosesJawabanTertinggal()" class="px-2.5 py-1.5 bg-indigo-600 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md mr-1">Proses Jawaban Tertinggal</button><button onclick="window.exportRekapNilaiExcel()" class="px-2.5 py-1.5 bg-emerald-600 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Export</button><button onclick="window.exportHapusPerMapel()" class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg text-[10px] uppercase tracking-wider shadow-md">Export &amp; Hapus per Mapel</button></div></div>
                 <div class="flex gap-2 mb-5 text-[11px] font-bold">
                     <button onclick="window.loadRekapNilai('semua')" class="px-2.5 py-1 rounded-lg tracking-wider text-[10px] ${filterTingkat==='semua'?'bg-indigo-600 text-white':'bg-slate-900 text-slate-400'}">Semua</button>
                     <button onclick="window.loadRekapNilai('7')" class="px-2.5 py-1 rounded-lg tracking-wider text-[10px] ${filterTingkat==='7'?'bg-indigo-600 text-white':'bg-slate-900 text-slate-400'}">Kelas 7</button>
@@ -3812,7 +3851,8 @@
             if(filtered.length === 0) { html = `<div class="glass-card-dark p-6 rounded-2xl text-center text-slate-500 font-medium text-[11px]">Belum ada nilai.</div>`; }
             else {
                 html = `<div class="glass-card-dark rounded-2xl overflow-hidden border border-slate-800"><div class="overflow-x-auto"><table class="w-full text-left text-[11px]"><thead><tr class="bg-slate-900 text-slate-400 font-bold uppercase tracking-wider"><th class="p-3">Nama</th><th class="p-3 text-center">Kelas</th><th class="p-3">Mapel</th><th class="p-3 text-center">Nilai</th><th class="p-3 text-center">Aksi</th></tr></thead><tbody class="divide-y divide-slate-800">`;
-                filtered.forEach(h => { html += `<tr><td class="p-3 font-semibold text-white tracking-tight">${h.nama}</td><td class="p-3 text-center text-slate-300 font-bold">${h.kelas}</td><td class="p-3 text-indigo-300">${h.mapel}</td><td class="p-3 text-center font-extrabold text-emerald-400 text-xs">${h.nilai}</td><td class="p-3 text-center"><button onclick="window.hapusHasil('${h.id}')" class="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-[10px] transition"><i class="fa-solid fa-trash"></i></button></td></tr>`; });
+                filtered = filtered.slice().sort((a, b) => { const x = window.hasilTampil(a), y = window.hasilTampil(b); return String(x.kelas).localeCompare(String(y.kelas), 'id', { numeric: true }) || String(x.nama).localeCompare(String(y.nama), 'id') || String(a.mapel).localeCompare(String(b.mapel), 'id'); });
+                filtered.forEach(h => { const t = window.hasilTampil(h); html += `<tr><td class="p-3 font-semibold text-white tracking-tight">${window.escHtml(t.nama)}</td><td class="p-3 text-center text-slate-300 font-bold">${window.escHtml(t.kelas)}</td><td class="p-3 text-indigo-300">${h.mapel}</td><td class="p-3 text-center font-extrabold text-emerald-400 text-xs">${h.nilai}</td><td class="p-3 text-center"><button onclick="window.hapusHasil('${h.id}')" class="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded text-[10px] transition"><i class="fa-solid fa-trash"></i></button></td></tr>`; });
                 html += `</tbody></table></div></div>`;
             }
             const elem = document.getElementById('nilai-list-container'); if(elem) elem.innerHTML = html + window.htmlTidakIkutUjian(filterTingkat);
@@ -3872,7 +3912,7 @@
             };
         };
         window.hapusSemuaHasil = function() { window.showPasswordConfirm("Hapus seluruh rekap nilai?", () => { window.appData.hasil = []; window.deleteHasilRemote(null); window.saveLocalData('hasil'); window.loadRekapNilai('semua'); }); };
-        window.exportRekapNilaiExcel = function() { const _tdk = window.daftarTidakIkutUjian('semua'); if(!window.appData.hasil.length && !_tdk.length) return window.showNotification("Data Nilai Kosong"); const rows = window.appData.hasil.map(h => { const o = {}; Object.keys(h).forEach(k => { o[k] = (h[k] !== null && typeof h[k] === 'object') ? JSON.stringify(h[k]) : h[k]; }); return o; }); const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = Object.keys(rows[0] || {}).map(k => ({ wch: Math.min(40, Math.max(10, k.length + 2)) })); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Nilai"); if (_tdk.length) { const N = { S: 'Sakit', I: 'Izin', A: 'Alpa' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_tdk.map(r => ({ Nama: r.nama, Kelas: r.kelas, Mapel: r.mapel, Tanggal: r.tanggal, Keterangan: N[r.kode], Ruang: r.ruang }))), "Tidak Mengikuti"); } XLSX.writeFile(wb, "Rekap_Nilai_" + new Date().toISOString().slice(0,10) + ".xlsx"); };
+        window.exportRekapNilaiExcel = function() { const _tdk = window.daftarTidakIkutUjian('semua'); if(!window.appData.hasil.length && !_tdk.length) return window.showNotification("Data Nilai Kosong"); const rows = window.appData.hasil.map(h => { const t = window.hasilTampil(h); return { Username: h.username || '', Nama: t.nama, Kelas: t.kelas, Ruang: t.ruang, Tingkat: h.tingkat || '', Mapel: h.mapel, Nilai: h.nilai, Waktu: h.waktu ? new Date(h.waktu).toLocaleString('id-ID') : '' }; }).sort((a, b) => String(a.Kelas).localeCompare(String(b.Kelas), 'id', { numeric: true }) || String(a.Nama).localeCompare(String(b.Nama), 'id') || String(a.Mapel).localeCompare(String(b.Mapel), 'id')).map((r, i) => Object.assign({ No: i + 1 }, r)); const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 34 }, { wch: 9 }, { wch: 12 }, { wch: 9 }, { wch: 28 }, { wch: 8 }, { wch: 20 }]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Nilai"); if (_tdk.length) { const N = { S: 'Sakit', I: 'Izin', A: 'Alpa' }; XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(_tdk.map(r => ({ Nama: r.nama, Kelas: r.kelas, Mapel: r.mapel, Tanggal: r.tanggal, Keterangan: N[r.kode], Ruang: r.ruang }))), "Tidak Mengikuti"); } XLSX.writeFile(wb, "Rekap_Nilai_" + new Date().toISOString().slice(0,10) + ".xlsx"); };
 
         window.loadAdminDaftarBeritaAcara = function() {
             window.currentRoute = 'ba-admin'; const container = document.getElementById('content-container');
@@ -4497,6 +4537,45 @@
         };
         window.hapusTtdLain = function(kind, hid, fid, pid) { const h = document.getElementById(hid); if (h) h.value = ''; const f = document.getElementById(fid); if (f) f.value = ''; const pv = document.getElementById(pid); if (pv) { pv.src = ''; pv.classList.add('hidden'); } };
         window.hapusTtdKasek = function() { document.getElementById('ttdKasekBase64').value = ''; const f = document.getElementById('pr-ttd-kasek'); if (f) f.value = ''; const pv = document.getElementById('preview-ttd'); if (pv) { pv.src = ''; pv.classList.add('hidden'); } window.showNotification('Tanda tangan dihapus. Klik Simpan Profil untuk menyimpan.'); };
+        { /* Kartu 'Keamanan: Ubah Password' di halaman Profil Sekolah */
+            const _asli = window.loadPengaturanSekolahDanPejabat;
+            window.loadPengaturanSekolahDanPejabat = function(tab = 'profil') {
+                _asli(tab);
+                const c = document.getElementById('content-container');
+                if (c && tab === 'profil' && !document.getElementById('kartu-keamanan')) c.insertAdjacentHTML('beforeend', `
+                <div id="kartu-keamanan" class="glass-card-dark p-6 rounded-3xl border border-slate-800 max-w-2xl space-y-4 mt-6">
+                    <h2 class="text-lg font-black text-white font-heading tracking-tight"><i class="fa-solid fa-key mr-2 text-amber-400"></i>Keamanan: Ubah Password</h2>
+                    <p class="text-[10px] text-slate-400 leading-relaxed"><b class="text-slate-200">Password Admin</b> dipakai untuk login admin. <b class="text-slate-200">Password Hapus</b> dipakai untuk konfirmasi penghapusan data. Bawaan keduanya: <span class="font-mono text-amber-300">123tek</span>. Isi salah satu atau keduanya.</p>
+                    <form onsubmit="window.simpanPasswordAdmin(event)" class="space-y-3" autocomplete="off">
+                        <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Password Admin Saat Ini</label><input type="password" id="pw-lama" required class="w-full p-2 glass-input rounded-xl text-[11px]"></div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Password Admin Baru</label><input type="password" id="pw-admin-baru" class="w-full p-2 glass-input rounded-xl text-[11px]" placeholder="Min. 6 karakter"></div>
+                            <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Ulangi Password Admin Baru</label><input type="password" id="pw-admin-ulang" class="w-full p-2 glass-input rounded-xl text-[11px]"></div>
+                            <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Password Hapus Baru</label><input type="password" id="pw-hapus-baru" class="w-full p-2 glass-input rounded-xl text-[11px]" placeholder="Min. 6 karakter"></div>
+                            <div><label class="block text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Ulangi Password Hapus Baru</label><input type="password" id="pw-hapus-ulang" class="w-full p-2 glass-input rounded-xl text-[11px]"></div>
+                        </div>
+                        <button type="submit" class="px-4 py-2 gradient-btn text-white font-bold rounded-xl text-[10px] uppercase tracking-wider shadow-lg">Simpan Password</button>
+                    </form>
+                </div>`);
+            };
+            window.simpanPasswordAdmin = async function(e) {
+                e.preventDefault();
+                const g = id => (document.getElementById(id) || {}).value || '', n = m => window.showNotification(m);
+                if (g('pw-lama') !== window.passAdmin()) return n('Password admin saat ini salah.');
+                const a = g('pw-admin-baru'), a2 = g('pw-admin-ulang'), h = g('pw-hapus-baru'), h2 = g('pw-hapus-ulang');
+                if (!a && !h) return n('Isi password admin baru dan/atau password hapus baru.');
+                if (a && (a.length < 6 || a !== a2)) return n(a.length < 6 ? 'Password admin baru minimal 6 karakter.' : 'Ulangi password admin tidak sama.');
+                if (h && (h.length < 6 || h !== h2)) return n(h.length < 6 ? 'Password hapus baru minimal 6 karakter.' : 'Ulangi password hapus tidak sama.');
+                if (a) window.globalSettings.passwordAdmin = a;
+                if (h) window.globalSettings.passwordHapus = h;
+                localStorage.setItem('cbt_global_settings', JSON.stringify(window.globalSettings));
+                if (window.globalSettings.useSupabase && window.supabaseClient) {
+                    try { (await window.settingsAman() ? await window.supabaseClient.from('cbt_panesa_data').upsert({ key: 'cbt_global_settings', value: window.globalSettings }) : null); } catch (err) { console.error('Gagal sinkron password ke Supabase:', err); }
+                }
+                ['pw-lama', 'pw-admin-baru', 'pw-admin-ulang', 'pw-hapus-baru', 'pw-hapus-ulang'].forEach(id => { const x = document.getElementById(id); if (x) x.value = ''; });
+                n('Password disimpan' + (a ? ' (admin)' : '') + (h ? ' (hapus)' : '') + '.');
+            };
+        }
         window.simpanProfil = async function(e) { 
             e.preventDefault(); 
             window.globalSettings.namaSekolah = document.getElementById('pr-sekolah').value; 
@@ -4970,17 +5049,27 @@
                 window.cekJadwalSesi();
             }, 300000); // tiap 5 menit (hemat kuota log Supabase)
         };
+        /* Batas waktu untuk setiap permintaan jaringan: sinyal lemah tidak lagi membuat tombol 'Masuk Ujian' diam tanpa kabar */
+        window.batasWaktu = function(janji, ms, nilaiGagal) { return Promise.race([Promise.resolve(janji).catch(() => nilaiGagal), new Promise(r => setTimeout(() => r(nilaiGagal), ms))]); };
         window.mulaiKerjakanUjian = async function(btn) {
+            const teksAsli = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Memuat soal, mohon tunggu...';
+            try { await window._mulaiKerjakanInti(btn); }
+            catch (e) { console.error(e); if (window.currentRoute !== 'siswa-exam') window.isExamActive = false; window.showNotification('Gagal membuka ujian (' + ((e && e.message) || 'kesalahan') + '). Tekan tombol sekali lagi.'); }
+            finally { try { btn.disabled = false; btn.innerHTML = teksAsli; } catch (e) {} }
+        };
+        window._mulaiKerjakanInti = async function(btn) {
             btn.disabled = true; window.verifySidNow();
-            if (await window.tolakSiswaTidakHadir()) return;
-            try { if (window.pullCloud) await window.pullCloud(['jadwal']); } catch (e) {} // pastikan jadwal terbaru
+            if (await window.batasWaktu(window.tolakSiswaTidakHadir(), 6000, false)) return;
+            try { if (window.pullCloud) await window.batasWaktu(window.pullCloud(['jadwal']), 8000, null); } catch (e) {} // pastikan jadwal terbaru (maks. 8 detik)
             if (!window.jadwalAktifSiswa(window.currentUser.mapel)) {
                 window.showNotification('Tidak ada jadwal aktif untuk mata pelajaran ini. Silakan hubungi pengawas.');
                 window.loadSiswaSelectMapelView(); return;
             }
             { const _jw = (window.appData.jadwal || []).find(j => String(j.tingkat) === String(window.currentUser.tingkat) && j.mapel === window.currentUser.mapel && String(j.status).toLowerCase() === 'aktif' && j.tanggal === window.isoHariIni());
               if (_jw && !window.sesiBolehDimulai(_jw)) { window.showNotification(window.pesanSesiLewat(_jw)); window.loadSiswaSelectMapelView(); return; } }
-            const adaSoal = await window.pullSoalFolder(window.currentUser.tingkat, window.currentUser.mapel); // hanya soal folder ini yang diunduh
+            let adaSoal = await window.batasWaktu(window.pullSoalFolder(window.currentUser.tingkat, window.currentUser.mapel), 15000, false); // hanya soal folder ini yang diunduh
+            if (!adaSoal) adaSoal = await window.batasWaktu(window.pullSoalFolder(window.currentUser.tingkat, window.currentUser.mapel), 15000, false); // coba sekali lagi
             if (!adaSoal) { window.showNotification('Soal untuk mapel ini belum dapat dimuat. Periksa internet lalu coba lagi, atau hubungi pengawas.'); btn.disabled = false; return; }
             
             const isFinished = window.appData.hasil.some(h => h.mapel === window.currentUser.mapel && (h.username ? String(h.username) === String(window.currentUser.nomor) : (h.nama === window.currentUser.nama && h.kelas === window.currentUser.kelas)));
