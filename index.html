@@ -595,13 +595,21 @@
         window.cekStatusSiswa = async function() { // satu fungsi untuk semua pengecekan sesi; hanya mengunduh 2 kolom kecil, bukan seluruh baris status
             window._lastSidCheck = Date.now();
             const key = 'cbt_status_' + window.currentUser.nomor;
-            let d = null, cur = await window.supabaseClient.from('cbt_panesa_data').select('sid:value->>sid,blokir:value->>status_blokir,hadir:value->>kehadiran,hadir_at:value->>kehadiran_at,hadir_tgl:value->>kehadiran_tgl').eq('key', key).maybeSingle();
+            let d = null, cur = await window.supabaseClient.from('cbt_panesa_data').select('sid:value->>sid,blokir:value->>status_blokir,hadir:value->>kehadiran,hadir_at:value->>kehadiran_at,hadir_tgl:value->>kehadiran_tgl,sl:value->>status_login,uj:value->>ujian_mulai').eq('key', key).maybeSingle();
             if (!cur.error) d = cur.data;
-            else { const c2 = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', key).maybeSingle(); if (c2.data && c2.data.value) d = { sid: c2.data.value.sid, blokir: c2.data.value.status_blokir, hadir: c2.data.value.kehadiran, hadir_at: c2.data.value.kehadiran_at, hadir_tgl: c2.data.value.kehadiran_tgl }; }
-            if (!d) return;
+            else { const c2 = await window.supabaseClient.from('cbt_panesa_data').select('value').eq('key', key).maybeSingle(); if (c2.data && c2.data.value) d = { sid: c2.data.value.sid, blokir: c2.data.value.status_blokir, hadir: c2.data.value.kehadiran, hadir_at: c2.data.value.kehadiran_at, hadir_tgl: c2.data.value.kehadiran_tgl, sl: c2.data.value.status_login, uj: c2.data.value.ujian_mulai }; }
+            if (!d) { window.pulihkanStatusUjian(null); return; }
             if (String(d.blokir || '').toUpperCase() === 'BLOKIR') { window.forceBlockedByAdmin(); return; }
             if (d.sid && d.sid !== window.mySid) { window.forceLogoutDuplicate(); return; }
             if (d.hadir && String(d.hadir).toUpperCase() !== 'HADIR') window.tolakSiswaTidakHadir({ kehadiran: d.hadir, kehadiran_at: d.hadir_at, kehadiran_tgl: d.hadir_tgl }); // dicatat Sakit/Izin/Alpa saat sesi berjalan
+            window.pulihkanStatusUjian(d);
+        };
+        /* Siswa sedang mengerjakan tetapi server mencatat 'belum login' (simpan status gagal, atau terlanjur di-Reset pengawas): perangkat siswa memulihkan statusnya sendiri */
+        window.pulihkanStatusUjian = function(d) {
+            if (!(window.isExamActive && window.examEndTime && Date.now() < window.examEndTime && window.currentUser && window.mySid)) return;
+            if (d && String(d.sl || '').toUpperCase() === 'AKTIF' && String(d.uj) === 'true') return; // status sudah benar
+            if (window._lastPulih && Date.now() - window._lastPulih < 120000) return; window._lastPulih = Date.now();
+            window.saveSiswaStatus(window.currentUser.nomor, { status_login: 'AKTIF', sid: window.mySid, sudah_login: true, ujian_mulai: true, exam_end: window.examEndTime });
         };
         window.startSessionWatch = function() {
             clearInterval(window._sidWatch);
